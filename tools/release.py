@@ -38,10 +38,21 @@ def pick(release, pattern):
     return {k: a[k] for k in ("id", "name", "size", "digest", "browser_download_url")}
 
 
+def tag_commit(repo, tag):
+    obj = api(repo, "git/ref/tags/" + tag)["object"]
+    if obj["type"] == "tag":
+        obj = api(repo, "git/tags/" + obj["sha"])["object"]
+    if obj["type"] != "commit" or not re.fullmatch(r"[0-9a-f]{40}", obj["sha"]):
+        raise ValueError("Expected a release commit for " + repo)
+    return obj["sha"]
+
+
 def snapshot():
     pad = api(PAD, "releases/latest")
     chi = api(CHI, "releases/tags/latest")
     obs = api(OBS, "releases/latest")
+    if any(r.get("draft") or r.get("prerelease") for r in (pad, chi, obs)):
+        raise ValueError("Expected three published, stable releases")
     if not re.fullmatch(r"[0-9A-Za-z._-]+", obs["tag_name"]):
         raise ValueError("Unexpected OBS version")
     version = pad["tag_name"]
@@ -51,6 +62,9 @@ def snapshot():
         "launcher": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "pad_tag": version, "chiaki_tag": chi["tag_name"],
         "obs_tag": obs["tag_name"],
+        "obs_commit": tag_commit(OBS, obs["tag_name"]),
+        "chiaki_commit": tag_commit(CHI, "latest"),
+        "pad_commit": tag_commit(PAD, version),
         "obs": pick(obs, r"OBS-Studio-Windows-x64\.zip"),
         "pad": pick(pad, rf"PadForge-{re.escape(version)}-win-x64\.zip"),
         "chiaki": pick(chi, r"chiaki-ng-Windows-x64\.zip"),
@@ -131,13 +145,15 @@ def build(data):
         raise ValueError("Missing OBS runtime")
     source = (chi.parent / "SOURCE.txt").read_text(encoding="utf-8-sig")
     archive = controller_source(source)
+    if archive[2] != data["chiaki_commit"]:
+        raise ValueError("Chiaki binary differs from the tested commit")
     archived = pick(api(CHI, "releases/tags/windows-source-archive"), re.escape(archive[1]))
     if archived["digest"] != data["source"]["digest"]:
         raise ValueError("Chiaki binary/source mismatch. Retry after upstream finishes publishing.")
     for name in ["COPYING", "THIRD-PARTY-NOTICES.txt", "MODIFICATIONS.txt"]:
         if not (chi.parent / name).is_file():
             raise ValueError("Missing " + name)
-    fetch("https://raw.githubusercontent.com/" + PAD + "/" + data["pad_tag"] + "/LICENSE",
+    fetch("https://raw.githubusercontent.com/" + PAD + "/" + data["pad_commit"] + "/LICENSE",
           base / "PadForge-LICENSE.txt")
     shutil.copyfile("README.md", base / "README.md")
     shutil.copyfile("LICENSE", base / "Launcher-LICENSE.txt")
@@ -150,7 +166,7 @@ def build(data):
     subprocess.run([csc, "/nologo", "/platform:x64", "/optimize+", "/codepage:65001",
                     "/r:System.Management.dll", "/out:" + str(launcher), Path("src/Launcher.cs"), pins], check=True)
     subprocess.run([launcher, "--check"], check=True)
-    manifest = {**data, "chiaki_commit": archive[2], "executables": {**hashes, "Launcher": sha(launcher)}}
+    manifest = {**data, "executables": {**hashes, "Launcher": sha(launcher)}}
     (base / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     bundle = OUT / BUNDLE
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
@@ -180,6 +196,11 @@ def current(data, release):
     return True
 
 
+def require_tested(data, tested):
+    if not tested or key(data) != tested:
+        raise ValueError("Release inputs changed since the Windows integration test. Run sync again.")
+
+
 def main():
     publish = sys.argv[1:] == ["--publish"]
     if publish and (os.getenv("GITHUB_REPOSITORY") != DEST or os.getenv("GITHUB_REF") != "refs/heads/main"):
@@ -188,6 +209,7 @@ def main():
     fingerprint = key(data)
     marker = "<!-- build:" + fingerprint + " -->"
     if publish:
+        require_tested(data, os.getenv("TESTED_KEY"))
         releases = api(DEST, "releases?per_page=20")
         latest = next((r for r in releases if not r["draft"] and not r["prerelease"]), None)
         if current(data, latest):
@@ -213,7 +235,7 @@ def main():
 连接主机后，在 OBS 单画面全屏投影中移动鼠标显示控制栏。左键拖动画面模拟触控板，PS 支持短按和长按。窗口投影和多画面投影不启用此功能。若已有旧版 OBS 或 Chiaki 正在运行，请先退出再启动整合包。
 
 - [PadForge {version}](https://github.com/{PAD}/releases/tag/{version}) · PadForge Contributors · CC BY-NC-SA 4.0
-- [OBS Studio {data["obs_tag"]}](https://github.com/{OBS}/releases/tag/{data["obs_tag"]}) · [源码](https://github.com/{OBS}/tree/{data["obs_tag"]}) · GPL v2 or later
+- [OBS Studio {data["obs_tag"]}](https://github.com/{OBS}/releases/tag/{data["obs_tag"]}) · [源码](https://github.com/{OBS}/tree/{data["obs_commit"]}) · GPL v2 or later
 - [chiaki-ng-controller {commit[:8]}](https://github.com/{CHI}/tree/{commit}) · AGPL v3 with OpenSSL permission · [Matching source](https://github.com/{DEST}/releases/download/{tag}/{source.name})
 
 原始 ZIP 未改动。各组件独立授权，详见包内许可文件。请勿将 GitHub 自动生成的源码包当作启动包。

@@ -9,8 +9,16 @@ def main():
     latest = next((r for r in releases if not r["draft"] and not r["prerelease"]), None)
     needed = not current(data, latest)
     print("New or incomplete bundle" if needed else "Already current", key(data))
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+            print("## " + ("Updates detected" if needed else "Already current"), file=out)
+            for component in ("obs", "chiaki", "pad"):
+                print(f"- {component}: {data[component+'_tag']} / {data[component+'_commit']}", file=out)
     if os.getenv("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            print("fingerprint=" + key(data), file=out)
+            for name in ("obs_commit", "chiaki_commit"):
+                print(name + "=" + data[name], file=out)
             print("needed=" + str(needed).lower(), file=out)
 
 

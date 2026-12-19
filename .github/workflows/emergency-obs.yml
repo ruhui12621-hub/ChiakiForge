@@ -1,0 +1,31 @@
+name: Emergency OBS build
+on:
+  workflow_dispatch:
+    inputs:
+      obs_commit:
+        description: Full 40-character commit SHA from ruhui12621-hub/obs-studio
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'ruhui12621-hub/ChiakiForge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the requested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.obs_commit }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(gh api "repos/ruhui12621-hub/obs-studio/commits/$SHA" --jq .sha)" = "$SHA"
+
+  build:
+    needs: validate
+    uses: ruhui12621-hub/ChiakiForge/.github/workflows/obs-projector.yml@bb4393d37f8a0b9e7a184519e95094e19e23b246
+    with:
+      obs_commit: ${{ inputs.obs_commit }}

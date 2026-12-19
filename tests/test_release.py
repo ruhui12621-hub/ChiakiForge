@@ -81,10 +81,31 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(r, "api", side_effect=[
             dict(tag_name="v6.1.4", assets=[dict(self.asset, name="PadForge-v6.1.4-win-x64.zip")]),
             dict(tag_name="latest", assets=[self.asset, dict(self.asset, name="chiaki-ng-Windows-Source.zip")]),
-            dict(tag_name="33.0.3-ruhui.5", assets=[setup, obs])
+            dict(tag_name="33.0.3-ruhui.5", assets=[setup, obs]),
+            *[{"object": {"type": "commit", "sha": c * 40}} for c in "abc"]
         ]) as api:
             data = r.snapshot()
         self.assertEqual(api.call_args_list[1].args[0], "ruhui12621-hub/chiaki-ng-controller")
         self.assertEqual(api.call_args_list[2].args[0], "ruhui12621-hub/obs-studio")
         self.assertEqual(data["obs"]["name"], obs["name"])
         self.assertNotEqual(r.key(data), r.key(dict(data, obs=dict(obs, id=99))))
+
+        self.assertEqual(data["obs_commit"], "a" * 40)
+        self.assertEqual(data["chiaki_commit"], "b" * 40)
+        self.assertEqual(data["pad_commit"], "c" * 40)
+
+    def test_release_must_match_compatibility_check(self):
+        data = dict(launcher="a", chiaki_commit="b", obs_commit="c", pad_commit="d", obs=self.asset)
+        r.require_tested(data, r.key(data))
+        with self.assertRaises(ValueError):
+            r.require_tested(data, None)
+        for field in data:
+            with self.assertRaises(ValueError):
+                r.require_tested(dict(data, **{field:"changed"}), r.key(data))
+
+    def test_annotated_tag(self):
+        with patch.object(r, "api", side_effect=[
+            {"object": {"type":"tag", "sha":"a"*40}},
+            {"object": {"type":"commit", "sha":"b"*40}}
+        ]):
+            self.assertEqual(r.tag_commit(r.OBS, "test"), "b"*40)

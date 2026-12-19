@@ -4,6 +4,7 @@ on:
     branches: [main]
   schedule:
     - cron: '17 3 * * *'
+    - cron: '2,32,47 * * * *'
     - cron: '17 0-2,4-23 * * *'
   workflow_dispatch:
 
@@ -25,6 +26,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       needed: ${{ steps.check.outputs.needed }}
+      fingerprint: ${{ steps.check.outputs.fingerprint }}
+      obs_commit: ${{ steps.check.outputs.obs_commit }}
+      chiaki_commit: ${{ steps.check.outputs.chiaki_commit }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -35,8 +39,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/check.py
 
-  release:
+  projector:
     needs: compare
+    if: needs.compare.outputs.needed == 'true'
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: ruhui12621-hub/obs-studio
+          ref: ${{ needs.compare.outputs.obs_commit }}
+          path: obs
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: ruhui12621-hub/chiaki-ng-controller
+          ref: ${{ needs.compare.outputs.chiaki_commit }}
+          path: chi
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ucrt64
+          pacboy: gcc:p qt6-base:p pkgconf:p
+      - name: Exercise both sides over the Windows named pipe
+        shell: msys2 {0}
+        run: |
+          cp obs/frontend/widgets/ProjectorControls.hpp tests/
+          gcc -Ichi/lib/include -c chi/lib/src/controller.c -o controller.o
+          g++ -std=c++17 -Ichi/lib/include -Ichi/gui/include tests/projector.cpp controller.o $(pkg-config --cflags --libs Qt6Network Qt6Widgets Qt6Test) -o projector-test.exe
+          ./projector-test.exe
+
+  release:
+    needs: [compare, projector]
     if: needs.compare.outputs.needed == 'true'
     permissions:
       contents: write
@@ -55,4 +94,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PYTHONUTF8: '1'
+          TESTED_KEY: ${{ needs.compare.outputs.fingerprint }}
         run: python tools/release.py --publish

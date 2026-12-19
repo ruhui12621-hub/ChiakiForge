@@ -35,9 +35,30 @@
 
 ## 同步与打包
 
-GitHub Actions 检查 PadForge、chiaki-ng-controller 和 obs-studio 的 Windows x64 发行包。推送到 main、手动运行和定时检查均可触发同步。默认每小时第 17 分钟检查。若启用 CF_DAILY_FALLBACK，则每天 UTC 03:17 检查。PadForge 和仅手柄版 Chiaki 设置 CHIAKIFORGE_DISPATCH_TOKEN 后也可通知同步。OBS 通过定时检查更新。
+### 各仓库独立发布
 
-Linux 任务先比较元数据。只有来源文件或启动器发生变化、发布缺少附件时，才由 Windows 任务校验文件、编译启动器并打包。OBS 使用 ZIP，保留完整目录和插件。发布页提供三个原始 ZIP、Chiaki 对应源码、整合包和 SHA256SUMS.txt。包内 manifest.json 记录各版本。草稿附件校验通过后才切换最新版。
+| 组件 | 发布入口 | ChiakiForge 读取的文件 |
+| --- | --- | --- |
+| [OBS Studio](https://github.com/ruhui12621-hub/obs-studio/actions/workflows/ruhui-release.yaml) | 推送匹配 `*-ruhui.*` 的版本标签，或手动运行 Windows x64 Release | 最新正式版的 Windows x64 ZIP |
+| [Chiaki Controller](https://github.com/ruhui12621-hub/chiaki-ng-controller/actions/workflows/build-msys2.yml) | main 上的 Windows 构建成功后发布 latest | 程序 ZIP、对应源码和历史源码校验值 |
+| [PadForge](https://github.com/ruhui12621-hub/padforge/actions/workflows/build.yml) | 沿用 PadForge portable release | 最新正式版的 win-x64 ZIP |
+
+### 通知与检查
+
+三个组件发布成功后都可请求 [ChiakiForge 同步](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)。各来源仓库单独设置 Actions Secret `CHIAKIFORGE_DISPATCH_TOKEN`，使用仅授权 ChiakiForge 的细粒度令牌，权限为 Actions 读写。通知只请求重新检查，不传入下载地址或任意代码。OBS 手动运行时选中 `notify_only` 可只验证通知。Chiaki 和 PadForge 可单独运行 Notify ChiakiForge。
+
+密钥缺失、失效或通知失败时，定时检查仍可发现新版本。默认每小时第 02、17、32、47 分钟检查，GitHub 可能延迟执行。确认通知都已生效后，可把 ChiakiForge 变量 `CF_DAILY_FALLBACK` 设为 `true`，仅在每天 UTC 03:17 补查。推送 main 或手动运行也能立即触发检查。
+
+### 发布前验证
+
+1. Linux 任务比对三个发行版的提交、附件编号、SHA-256 和启动器提交。没有变化且附件完整时跳过 Windows 任务。
+2. 只读 Windows 任务检出发行标签对应的 OBS 和 Chiaki 源码，用模拟投影窗口测试实际的 Qt 控制栏、命名管道、全屏切换、按键、滑动和断线释放。该测试不需要 PS5，也不代替真实设备验证。
+3. 独立的发布任务核对测试时记录的版本，校验三个原始 ZIP、Chiaki 源码、启动器和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
+4. 先上传草稿，核对附件摘要后才切换最新版。包内 `manifest.json` 记录各组件提交及程序摘要。发布页保留原始 ZIP、Chiaki 对应源码、整合包和 SHA256SUMS.txt。
+
+### 备用流程
+
+[Emergency OBS build](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/emergency-obs.yml) 仅供 OBS 自身构建不可用时手动运行。选择 main，输入 obs-studio 的完整 40 位提交号，调用固定版本的 [ci/obs-projector](https://github.com/ruhui12621-hub/ChiakiForge/tree/ci/obs-projector) 流程。它只生成构建附件，不会修改任何正式版。正常同步仍从 OBS 正式发行版取包。[ci/projector-tests](https://github.com/ruhui12621-hub/ChiakiForge/tree/ci/projector-tests) 保留用于独立联调，正式发布使用 main 的测试和本次实际发行提交。
 
 ## 组件与许可
 
