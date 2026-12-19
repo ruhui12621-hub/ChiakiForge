@@ -21,8 +21,9 @@ class ReleaseTests(unittest.TestCase):
         data = dict(obs_commit="abc", chiaki_commit="def")
         for obs, chi, expected in [(b"", b"", False), (b"StartChiakiController();", b"", False),
                                    (b"", b'"parent-pid"', False), (b"StartChiakiController();", b'"parent-pid"', True)]:
-            with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi)]):
-                self.assertEqual(r.supports_owner(data), expected)
+            for retries in (b"", b"QmlBackend::startObsConnection"):
+                with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi, retries)]):
+                    self.assertEqual(r.supports_owner(data), expected and bool(retries))
 
     def test_reused_latest_tag(self):
         a = {"chiaki": self.asset, "chiaki_tag": "latest"}
@@ -83,11 +84,19 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.controller_source(old)
 
+    def test_reject_full_only(self):
+        releases = [dict(tag_name="v6.1.4", assets=[dict(self.asset, name="PadForge-v6.1.4-win-x64.zip")]),
+                    dict(tag_name="latest"), dict(tag_name="obs", assets=[dict(self.asset, name="OBS-Studio-Windows-x64.zip")])]
+        with patch.object(r, "api", side_effect=releases), patch.object(r, "tag_commit", return_value="a"*40):
+            with self.assertRaises(ValueError):
+                r.snapshot()
+
     def test_obs_release(self):
         obs = dict(self.asset, name="OBS-Studio-Windows-x64.zip")
         setup = dict(self.asset, name="OBS-Studio-Windows-x64-Setup.exe")
         with patch.object(r, "api", side_effect=[
-            dict(tag_name="v6.1.4", assets=[dict(self.asset, name="PadForge-v6.1.4-win-x64.zip")]),
+            dict(tag_name="v6.1.4", assets=[dict(self.asset, name="PadForge-v6.1.4-win-x64.zip"),
+                dict(self.asset, name="PadForge-v6.1.4-win-x64-lite.zip")]),
             dict(tag_name="latest", assets=[self.asset, dict(self.asset, name="chiaki-ng-Windows-Source.zip")]),
             dict(tag_name="33.0.3-ruhui.5", assets=[setup, obs]),
             *[{"object": {"type": "commit", "sha": c * 40}} for c in "abc"]
@@ -95,6 +104,7 @@ class ReleaseTests(unittest.TestCase):
             data = r.snapshot()
         self.assertEqual(api.call_args_list[1].args[0], "ruhui12621-hub/chiaki-ng-controller")
         self.assertEqual(api.call_args_list[2].args[0], "ruhui12621-hub/obs-studio")
+        self.assertEqual(data["pad"]["name"], "PadForge-v6.1.4-win-x64-lite.zip")
         self.assertEqual(data["obs"]["name"], obs["name"])
         self.assertNotEqual(r.key(data), r.key(dict(data, obs=dict(obs, id=99))))
 

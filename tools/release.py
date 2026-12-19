@@ -66,7 +66,7 @@ def snapshot():
         "chiaki_commit": tag_commit(CHI, "latest"),
         "pad_commit": tag_commit(PAD, version),
         "obs": pick(obs, r"OBS-Studio-Windows-x64\.zip"),
-        "pad": pick(pad, rf"PadForge-{re.escape(version)}-win-x64\.zip"),
+        "pad": pick(pad, rf"PadForge-{re.escape(version)}-win-x64-lite\.zip"),
         "chiaki": pick(chi, r"chiaki-ng-Windows-x64\.zip"),
         "source": pick(chi, r"chiaki-ng-Windows-Source\.zip")
     }
@@ -76,12 +76,12 @@ def supports_owner(data):
     # During rollout either upstream can finish first. Check the exact release
     # sources instead of assuming chronological tags or using branch HEAD.
     import base64
-    for repo, path, commit in (
-        (OBS, "frontend/widgets/OBSBasic.cpp", data["obs_commit"]),
-        (CHI, "gui/src/main.cpp", data["chiaki_commit"]),
+    for repo, path, commit, marker in (
+        (OBS, "frontend/widgets/OBSBasic.cpp", data["obs_commit"], b"StartChiakiController();"),
+        (CHI, "gui/src/main.cpp", data["chiaki_commit"], b'"parent-pid"'),
+        (CHI, "gui/src/qmlbackend.cpp", data["chiaki_commit"], b"QmlBackend::startObsConnection"),
     ):
         blob = api(repo, f"contents/{path}?ref={commit}")
-        marker = b"StartChiakiController();" if repo == OBS else b'"parent-pid"'
         if marker not in base64.b64decode(blob["content"]):
             return False
     return True
@@ -245,11 +245,11 @@ def main():
     notes = OUT / "notes.md"
     notes.write_text(f"""[下载完整启动包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
 
-完整解压后运行 ChiakiForge.exe，启动 PadForge 和 OBS。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成驱动安装和主机配对。
+完整解压后运行 ChiakiForge.exe，托盘启动 PadForge Lite 并打开 OBS。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成驱动安装和主机配对。
 
 连接主机后，在 OBS 单画面全屏投影中移动鼠标显示控制栏。左键拖动画面模拟触控板，PS 支持短按和长按。窗口投影和多画面投影不启用此功能。若已有旧版 OBS 或 Chiaki 正在运行，请先退出再启动整合包。
 
-- [PadForge {version}](https://github.com/{PAD}/releases/tag/{version}) · PadForge Contributors · CC BY-NC-SA 4.0
+- [PadForge Lite {version}](https://github.com/{PAD}/releases/tag/{version}) · PadForge Contributors · CC BY-NC-SA 4.0
 - [OBS Studio {data["obs_tag"]}](https://github.com/{OBS}/releases/tag/{data["obs_tag"]}) · [源码](https://github.com/{OBS}/tree/{data["obs_commit"]}) · GPL v2 or later
 - [chiaki-ng-controller {commit[:8]}](https://github.com/{CHI}/tree/{commit}) · AGPL v3 with OpenSSL permission · [Matching source](https://github.com/{DEST}/releases/download/{tag}/{source.name})
 
@@ -259,7 +259,7 @@ def main():
     if snapshot() != data:
         raise ValueError("Upstream changed during packaging")
     gh("create", tag, "--draft", "--target", data["launcher"], "--title",
-       f"ChiakiForge · PadForge {version} + Chiaki Controller {commit[:8]} + OBS {data['obs_tag']}", "--notes-file", str(notes))
+       f"ChiakiForge · PadForge Lite {version} + Chiaki Controller {commit[:8]} + OBS {data['obs_tag']}", "--notes-file", str(notes))
     gh("upload", tag, *map(str, files))
     release = next(r for r in api(DEST, "releases?per_page=20") if r["tag_name"] == tag)
     if {a["name"]: a["digest"] for a in release["assets"]} != {p.name: "sha256:" + sha(p) for p in files}:

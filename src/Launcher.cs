@@ -99,7 +99,7 @@ class Launcher
 
     static void StartPad(string path)
     {
-        var info = new ProcessStartInfo(path, "--minimized") {
+        var info = new ProcessStartInfo(path, "--tray") {
             WorkingDirectory = Path.GetDirectoryName(path), UseShellExecute = true
         };
         using (Process.Start(info)) {}

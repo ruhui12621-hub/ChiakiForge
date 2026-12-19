@@ -2,7 +2,7 @@
 
 [下载 Windows x64 整合包](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest/download/ChiakiForge-Windows-x64.zip) · [查看版本与校验值](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest) · [同步状态](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)
 
-启动器校验三个程序，启动或复用 PadForge 和 OBS。整合版 OBS 加载完成后自动启动 Chiaki。Chiaki 通过托盘运行，连接上次成功使用的 PS5。
+启动器校验三个程序，从托盘启动 PadForge Lite 并打开 OBS，已运行的程序会复用。整合版 OBS 加载完成后自动启动 Chiaki。Chiaki 通过托盘运行，连接上次成功使用的 PS5。
 
 ## 第一次使用
 
@@ -41,7 +41,7 @@
 | --- | --- | --- |
 | [OBS Studio](https://github.com/ruhui12621-hub/obs-studio/actions/workflows/ruhui-release.yaml) | 推送匹配 `*-ruhui.*` 的版本标签，或手动运行 Windows x64 Release | 最新正式版的 Windows x64 ZIP |
 | [Chiaki Controller](https://github.com/ruhui12621-hub/chiaki-ng-controller/actions/workflows/build-msys2.yml) | main 上的 Windows 构建成功后发布 latest | 程序 ZIP、对应源码和历史源码校验值 |
-| [PadForge](https://github.com/ruhui12621-hub/padforge/actions/workflows/build.yml) | 沿用 PadForge portable release | 最新正式版的 win-x64 ZIP |
+| [PadForge](https://github.com/ruhui12621-hub/padforge/actions/workflows/build.yml) | 沿用 PadForge portable release | 仅使用最新正式版的 win-x64-lite.zip，保留 2D 预览，不内置 3D 和 Vosk 英语模型 |
 
 ### 通知与检查
 
