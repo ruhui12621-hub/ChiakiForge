@@ -27,11 +27,11 @@ int main(int argc, char **argv)
     if (!QFile::copy(app.applicationFilePath(), child))
         return 4;
     qputenv("CHIAKI_CONTROLLER_EXE", child.toUtf8());
-    qputenv("CHIAKIFORGE_CONTROLLER", "1");
+    qunsetenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT");
     qputenv("SDL_XINPUT_ENABLED", "1");
     StartChiakiController();
     const QByteArray expected = "--controller-only --parent-pid " + QByteArray::number(app.applicationPid()) +
-                                "|0|0x054c/0x0ce6";
+                                "|1|";
     QElapsedTimer elapsed;
     elapsed.start();
     while (elapsed.elapsed() < 10000) {

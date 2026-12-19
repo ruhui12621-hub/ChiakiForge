@@ -2,16 +2,22 @@
 
 [下载 Windows x64 整合包](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest/download/ChiakiForge-Windows-x64.zip) · [查看版本与校验值](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest) · [同步状态](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)
 
-启动器校验三个程序，从托盘启动 PadForge Lite 并打开 OBS，已运行的程序会复用。整合版 OBS 加载完成后自动启动 Chiaki。Chiaki 通过托盘运行，连接上次成功使用的 PS5。
+启动器校验 OBS 与 Chiaki 后打开 OBS。OBS 加载完成后启动托盘版 Chiaki，自动连接上次使用的 PS5。整合包只包含启动器、OBS 和 Chiaki 及其依赖与说明。
 
 ## 第一次使用
 
-1. 在 Windows 10 / 11 x64 上将整个 ZIP 解压到独立、可写的短路径，例如 `C:\Games`。请勿在压缩包内直接运行。启动器使用系统 .NET Framework 4.8。
-2. 连接一只支持扳机震动的 Xbox One / Series 手柄，双击 **ChiakiForge.exe**。按提示允许 PadForge 启动和安装 HIDMaestro。需要时安装 HidHide、重启电脑后再次启动。PadForge 在空配置下自动创建完整 DualSense。
-3. OBS 沿用当前用户的配置。首次使用请在场景中添加采集卡的视频和音频源。启动器不会自动录制或直播。若 OBS 已运行，将复用当前会话中的实例。要使用包内版本，请先退出其他版本。
-4. 首次使用时点击托盘里的 Chiaki 图标，配对并连接 PS5。只注册一台时可以直接自动选择。多台时先手动连接一次。OBS 启动的 Chiaki 只在本次运行中禁用游戏音视频。启动器不读取账号、配对密钥或 PIN。
+1. 在 Windows 10 / 11 x64 上解压到新的可写目录。升级前退出旧版 OBS、Chiaki 和虚拟手柄映射程序。保留解压后的目录结构。启动器使用系统 .NET Framework 4.8。
+2. 双击 **ChiakiForge.exe**，也可以直接启动包内 OBS。无需预先连接手柄、安装虚拟手柄驱动或配置映射。若其他版本的 OBS 已运行，请先退出。
+3. OBS 沿用当前用户的配置。首次使用请在场景添加采集卡的视频和音频源。启动器不会自动录制或直播。
+4. 首次使用请点击托盘里的 Chiaki 图标，配对并连接 PS5。只注册一台时自动选择，多台时先手动连接一次。OBS 启动的 Chiaki 只在本次运行中禁用游戏音视频，保留触觉反馈。
 
-退出最后一个关联的 OBS 约 3 秒后，Chiaki 请求已连接的 PS5 待机，然后退出。OBS 崩溃也会触发此行为。PadForge 继续运行。手动启动 chiaki.exe 时保持独立，随后启动 OBS 不会接管它。直接运行包内 OBS 也会联动，无需先运行启动器。切换版本前请退出三个程序，并将新包解压到新目录。如需保留映射，可把旧版 PadForge.xml 复制到新 PadForge.exe 旁。
+## 手柄切换与独立启动
+
+- Xbox One / Series 直连，握把和扳机震动取决于设备及驱动支持，Share 对应触摸板点击。
+- DualSense 和 DualSense Edge 优先使用原生反馈。高清触觉建议使用 USB，确保 Windows 中的手柄音频设备已启用。
+- 同时连接时优先 DualSense 系列。拔掉后自动切回在线的 Xbox。全部拔掉时保持 PS5 会话，可以随时接入手柄。同类手柄保持当前选择。
+- 退出最后一个关联的 OBS 约 3 秒后，Chiaki 请求已连接的 PS5 待机并退出。OBS 崩溃也会触发此行为。
+- 单独启动 `Chiaki\chiaki-ng-Win\chiaki.exe` 仍使用自动选择，但不会被之后启动的 OBS 接管。需要联动时先退出独立实例。
 
 ## 全屏投影控制
 
@@ -28,10 +34,8 @@
 
 ## 排查
 
-- 启动器按文件名与构建时记录的 SHA-256 在自身目录下递归定位程序。可移动完整子目录，请勿混放多个版本或单独替换 EXE。用 `ChiakiForge.exe --check` 仅检查文件。
-- 运行 `ChiakiForge.exe --pad-only` 只启动与检查 PadForge。运行 `ChiakiForge.exe --probe` 检查当前虚拟手柄，返回 0 表示接口就绪，2 表示未就绪。
-- 普通启动不等待虚拟设备。使用 `--pad-only` 等待超过 120 秒时，请检查 PadForge 的完整 DualSense 输出、驱动和手柄映射。整合版 OBS 仅为新启动的 Chiaki 限制 SDL 手柄来源，不改系统环境。
-- 已运行的 Chiaki 不会被强制退出。若连接时出现重复输入，请退出 Chiaki，检查 HidHide 后重新启动。
+- 运行 `ChiakiForge.exe --check` 只校验两个程序的 SHA-256。不要混合不同版本文件。
+- 若 Xbox 不可见，检查旧版 HidHide 是否还在隐藏实体手柄。退出旧映射程序，避免残留的虚拟 DualSense 被优先选中。启动器不会修改系统驱动或解除隐藏。
 
 ## 同步与打包
 
@@ -41,20 +45,18 @@
 | --- | --- | --- |
 | [OBS Studio](https://github.com/ruhui12621-hub/obs-studio/actions/workflows/ruhui-release.yaml) | 推送匹配 `*-ruhui.*` 的版本标签，或手动运行 Windows x64 Release | 最新正式版的 Windows x64 ZIP |
 | [Chiaki Controller](https://github.com/ruhui12621-hub/chiaki-ng-controller/actions/workflows/build-msys2.yml) | main 上的 Windows 构建成功后发布 latest | 程序 ZIP、对应源码和历史源码校验值 |
-| [PadForge](https://github.com/ruhui12621-hub/padforge/actions/workflows/build.yml) | 沿用 PadForge portable release | 仅使用最新正式版的 win-x64-lite.zip，保留 2D 预览，不内置 3D 和 Vosk 英语模型 |
 
 ### 通知与检查
 
-三个组件发布成功后都可请求 [ChiakiForge 同步](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)。各来源仓库单独设置 Actions Secret `CHIAKIFORGE_DISPATCH_TOKEN`，使用仅授权 ChiakiForge 的细粒度令牌，权限为 Actions 读写。通知只请求重新检查，不传入下载地址或任意代码。OBS 手动运行时选中 `notify_only` 可只验证通知。Chiaki 和 PadForge 可单独运行 Notify ChiakiForge。
+OBS 和 Chiaki 发布成功后可请求 [ChiakiForge 同步](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)。各来源仓库单独设置 Actions Secret `CHIAKIFORGE_DISPATCH_TOKEN`，使用仅授权 ChiakiForge 的细粒度令牌，权限为 Actions 读写。通知只请求重新检查，不传入下载地址或任意代码。OBS 手动运行时选中 `notify_only` 可只验证通知。Chiaki 可单独运行 Notify ChiakiForge。
 
 密钥缺失、失效或通知失败时，定时检查仍可发现新版本。默认每小时第 02、17、32、47 分钟检查，GitHub 可能延迟执行。确认通知都已生效后，可把 ChiakiForge 变量 `CF_DAILY_FALLBACK` 设为 `true`，仅在每天 UTC 03:17 补查。推送 main 或手动运行也能立即触发检查。
 
 ### 发布前验证
 
-1. Linux 任务比对三个发行版的提交、附件编号、SHA-256 和启动器提交。没有变化且附件完整时跳过 Windows 任务。
+1. Linux 任务比对两个发行版的提交、附件编号、SHA-256 和启动器提交。没有变化且附件完整时跳过 Windows 任务。
 2. 只读 Windows 任务检出发行标签对应的 OBS 和 Chiaki 源码，用模拟投影窗口测试实际的 Qt 控制栏、命名管道、全屏切换、按键、滑动和断线释放。该测试不需要 PS5，也不代替真实设备验证。
-3. 独立的发布任务核对测试时记录的版本，校验三个原始 ZIP、Chiaki 源码、启动器和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
-4. 首次使用时点击托盘里的 Chiaki 图标，配对并连接 PS5。只注册一台时可以直接自动选择。多台时先手动连接一次。OBS 启动的 Chiaki 只在本次运行中禁用游戏音视频。启动器不读取账号、配对密钥或 PIN。
+3. 独立的发布任务核对测试时记录的版本，校验两个程序 ZIP、Chiaki 源码、启动器和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
 
 ### 备用流程
 
@@ -62,4 +64,4 @@
 
 ## 组件与许可
 
-启动器、OBS Studio、PadForge 和 Chiaki-ng 是单独的程序。启动器源码许可见 LICENSE。PadForge © 2025–2026 PadForge Contributors，采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，详见 PadForge-LICENSE.txt。Chiaki-ng 采用 GNU AGPL v3 及 OpenSSL 附加许可，详见原包的 COPYING、MODIFICATIONS.txt 和 THIRD-PARTY-NOTICES.txt。对应源码为同一发布页的 chiaki-ng-Windows-Source.zip。OBS Studio 的源码与许可见[对应发行版](https://github.com/ruhui12621-hub/obs-studio/releases)。上游二进制文件未经修改。
+启动器源码许可见 LICENSE。Chiaki-ng 采用 GNU AGPL v3 及 OpenSSL 附加许可，详见原包的 COPYING、MODIFICATIONS.txt 和 THIRD-PARTY-NOTICES.txt。对应源码为同一发布页的 chiaki-ng-Windows-Source.zip。OBS Studio 的源码与许可见[对应发行版](https://github.com/ruhui12621-hub/obs-studio/releases)。上游二进制文件未经修改。

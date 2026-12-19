@@ -1,4 +1,4 @@
-"""Build on Windows. Read three upstream repositories, write only ChiakiForge."""
+"""Build on Windows. Read two upstream repositories, write only ChiakiForge."""
 import hashlib
 import json
 import os
@@ -13,7 +13,6 @@ import zipfile
 
 OWNER = "ruhui12621-hub"
 DEST = OWNER + "/ChiakiForge"
-PAD = OWNER + "/padforge"
 CHI = OWNER + "/chiaki-ng-controller"
 OBS = OWNER + "/obs-studio"
 OUT = Path("dist")
@@ -48,25 +47,19 @@ def tag_commit(repo, tag):
 
 
 def snapshot():
-    pad = api(PAD, "releases/latest")
     chi = api(CHI, "releases/tags/latest")
     obs = api(OBS, "releases/latest")
-    if any(r.get("draft") or r.get("prerelease") for r in (pad, chi, obs)):
-        raise ValueError("Expected three published, stable releases")
+    if any(r.get("draft") or r.get("prerelease") for r in (chi, obs)):
+        raise ValueError("Expected two published, stable releases")
     if not re.fullmatch(r"[0-9A-Za-z._-]+", obs["tag_name"]):
         raise ValueError("Unexpected OBS version")
-    version = pad["tag_name"]
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise ValueError("Unexpected PadForge version")
     return {
         "launcher": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-        "pad_tag": version, "chiaki_tag": chi["tag_name"],
+        "chiaki_tag": chi["tag_name"],
         "obs_tag": obs["tag_name"],
         "obs_commit": tag_commit(OBS, obs["tag_name"]),
         "chiaki_commit": tag_commit(CHI, "latest"),
-        "pad_commit": tag_commit(PAD, version),
         "obs": pick(obs, r"OBS-Studio-Windows-x64\.zip"),
-        "pad": pick(pad, rf"PadForge-{re.escape(version)}-win-x64-lite\.zip"),
         "chiaki": pick(chi, r"chiaki-ng-Windows-x64\.zip"),
         "source": pick(chi, r"chiaki-ng-Windows-Source\.zip")
     }
@@ -84,7 +77,12 @@ def supports_owner(data):
         blob = api(repo, f"contents/{path}?ref={commit}")
         if marker not in base64.b64decode(blob["content"]):
             return False
-    return True
+    bridge = api(OBS, "contents/frontend/widgets/ChiakiController.hpp?ref=" + data["obs_commit"])
+    code = base64.b64decode(bridge["content"])
+    if b"--parent-pid" not in code or b"SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT" in code:
+        return False
+    manager = api(CHI, "contents/gui/src/controllermanager.cpp?ref=" + data["chiaki_commit"])
+    return b"ControllerChoice::classify" in base64.b64decode(manager["content"])
 
 
 def key(data):
@@ -153,7 +151,6 @@ def controller_source(source):
 def build(data):
     base = OUT / "ChiakiForge"
     base.mkdir()
-    pad = unpack(download(data["pad"], PAD), base / "PadForge", "PadForge.exe")
     chi = unpack(download(data["chiaki"], CHI), base / "Chiaki", "chiaki.exe")
     obs = unpack(download(data["obs"], OBS), base / "OBS", "obs64.exe")
     if not (obs.parent / "obs.dll").is_file():
@@ -168,18 +165,16 @@ def build(data):
     for name in ["COPYING", "THIRD-PARTY-NOTICES.txt", "MODIFICATIONS.txt"]:
         if not (chi.parent / name).is_file():
             raise ValueError("Missing " + name)
-    fetch("https://raw.githubusercontent.com/" + PAD + "/" + data["pad_commit"] + "/LICENSE",
-          base / "PadForge-LICENSE.txt")
     shutil.copyfile("README.md", base / "README.md")
     shutil.copyfile("LICENSE", base / "Launcher-LICENSE.txt")
-    hashes = {"Pad": sha(pad), "Chiaki": sha(chi), "Obs": sha(obs)}
+    hashes = {"Chiaki": sha(chi), "Obs": sha(obs)}
     pins = OUT / "Pins.cs"
     pins.write_text("static class Pins {\n" + "".join(
         f'public const string {name} = "{h}";\n' for name, h in hashes.items()) + "}\n")
     launcher = base / "ChiakiForge.exe"
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([csc, "/nologo", "/platform:x64", "/optimize+", "/codepage:65001",
-                    "/r:System.Management.dll", "/out:" + str(launcher), Path("src/Launcher.cs"), pins], check=True)
+                    "/out:" + str(launcher), Path("src/Launcher.cs"), pins], check=True)
     subprocess.run([launcher, "--check"], check=True)
     manifest = {**data, "executables": {**hashes, "Launcher": sha(launcher)}}
     (base / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -204,7 +199,7 @@ def current(data, release):
     assets = {a["name"]: a for a in release["assets"] if a["state"] == "uploaded" and a["size"] > 0}
     if BUNDLE not in assets or "SHA256SUMS.txt" not in assets:
         return False
-    for name in ("pad", "chiaki", "source", "obs"):
+    for name in ("chiaki", "source", "obs"):
         item = data[name]
         if assets.get(item["name"], {}).get("digest") != item["digest"]:
             return False
@@ -235,21 +230,20 @@ def main():
     if not publish:
         return
     source = download(data["source"], CHI)
-    files = [OUT / BUNDLE, OUT / data["pad"]["name"], OUT / data["chiaki"]["name"], source, OUT / data["obs"]["name"]]
+    files = [OUT / BUNDLE, OUT / data["chiaki"]["name"], source, OUT / data["obs"]["name"]]
     sums = OUT / "SHA256SUMS.txt"
     sums.write_text("".join(f"{sha(p)}  {p.name}\n" for p in files), encoding="ascii")
     files.append(sums)
     run = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
     tag = "build-" + run
-    version, commit = data["pad_tag"], manifest["chiaki_commit"]
+    commit = manifest["chiaki_commit"]
     notes = OUT / "notes.md"
     notes.write_text(f"""[下载完整启动包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
 
-完整解压后运行 ChiakiForge.exe，托盘启动 PadForge Lite 并打开 OBS。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成驱动安装和主机配对。
+完整解压后运行 ChiakiForge.exe，打开 OBS。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成主机配对。支持 Xbox 和 DualSense 热插拔，同时连接时优先 DualSense。请先退出旧版虚拟手柄程序。
 
 连接主机后，在 OBS 单画面全屏投影中移动鼠标显示控制栏。左键拖动画面模拟触控板，PS 支持短按和长按。窗口投影和多画面投影不启用此功能。若已有旧版 OBS 或 Chiaki 正在运行，请先退出再启动整合包。
 
-- [PadForge Lite {version}](https://github.com/{PAD}/releases/tag/{version}) · PadForge Contributors · CC BY-NC-SA 4.0
 - [OBS Studio {data["obs_tag"]}](https://github.com/{OBS}/releases/tag/{data["obs_tag"]}) · [源码](https://github.com/{OBS}/tree/{data["obs_commit"]}) · GPL v2 or later
 - [chiaki-ng-controller {commit[:8]}](https://github.com/{CHI}/tree/{commit}) · AGPL v3 with OpenSSL permission · [Matching source](https://github.com/{DEST}/releases/download/{tag}/{source.name})
 
@@ -259,7 +253,7 @@ def main():
     if snapshot() != data:
         raise ValueError("Upstream changed during packaging")
     gh("create", tag, "--draft", "--target", data["launcher"], "--title",
-       f"ChiakiForge · PadForge Lite {version} + Chiaki Controller {commit[:8]} + OBS {data['obs_tag']}", "--notes-file", str(notes))
+       f"ChiakiForge · Chiaki Controller {commit[:8]} + OBS {data['obs_tag']}", "--notes-file", str(notes))
     gh("upload", tag, *map(str, files))
     release = next(r for r in api(DEST, "releases?per_page=20") if r["tag_name"] == tag)
     if {a["name"]: a["digest"] for a in release["assets"]} != {p.name: "sha256:" + sha(p) for p in files}:

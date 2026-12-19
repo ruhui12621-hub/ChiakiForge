@@ -22,7 +22,7 @@ class ReleaseTests(unittest.TestCase):
         for obs, chi, expected in [(b"", b"", False), (b"StartChiakiController();", b"", False),
                                    (b"", b'"parent-pid"', False), (b"StartChiakiController();", b'"parent-pid"', True)]:
             for retries in (b"", b"QmlBackend::startObsConnection"):
-                with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi, retries)]):
+                with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi, retries, b"--parent-pid", b"ControllerChoice::classify")]):
                     self.assertEqual(r.supports_owner(data), expected and bool(retries))
 
     def test_reused_latest_tag(self):
@@ -30,7 +30,7 @@ class ReleaseTests(unittest.TestCase):
         b = {**a, "chiaki": dict(self.asset, id=43)}
         self.assertEqual(r.key(a), r.key(dict(reversed(list(a.items())))))
         self.assertNotEqual(r.key(a), r.key(b))
-        self.assertNotEqual(r.key(a), r.key({**a, "pad_tag": "v6.1.5"}))
+        self.assertNotEqual(r.key(a), r.key({**a, "obs_tag": "new"}))
         self.assertNotEqual(r.key(a), r.key({**a, "chiaki": dict(self.asset, digest="sha256:" + "1"*64)}))
 
     def test_missing_ambiguous_or_unfinished(self):
@@ -64,12 +64,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse((self.root / "outside").exists())
 
     def test_skip_only_a_complete_matching_release(self):
-        data = {name: dict(self.asset, name=name + ".zip") for name in ("chiaki", "source", "pad", "obs")}
+        data = {name: dict(self.asset, name=name + ".zip") for name in ("chiaki", "source", "obs")}
         assets = list(data.values()) + [dict(self.asset, name=name) for name in (r.BUNDLE, "SHA256SUMS.txt")]
         published = {"body": "<!-- build:" + r.key(data) + " -->", "assets": assets}
         self.assertTrue(r.current(data, published))
         self.assertFalse(r.current(data, None))
-        self.assertFalse(r.current(dict(data, pad_tag="v6.1.5"), published))
+        self.assertFalse(r.current(dict(data, obs_tag="new"), published))
         for i in range(len(assets)):
             self.assertFalse(r.current(data, dict(published, assets=assets[:i] + assets[i+1:])))
         wrong = [dict(assets[0], digest="sha256:" + "a"*64)] + assets[1:]
@@ -84,36 +84,34 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.controller_source(old)
 
-    def test_reject_full_only(self):
-        releases = [dict(tag_name="v6.1.4", assets=[dict(self.asset, name="PadForge-v6.1.4-win-x64.zip")]),
-                    dict(tag_name="latest"), dict(tag_name="obs", assets=[dict(self.asset, name="OBS-Studio-Windows-x64.zip")])]
-        with patch.object(r, "api", side_effect=releases), patch.object(r, "tag_commit", return_value="a"*40):
-            with self.assertRaises(ValueError):
-                r.snapshot()
+    def test_incomplete_controller_rollout(self):
+        import base64
+        for bridge, manager in [(b"--parent-pid SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", b"ControllerChoice::classify"),
+                                (b"--parent-pid", b"")]:
+            files = [b"StartChiakiController();", b'"parent-pid"', b"QmlBackend::startObsConnection", bridge, manager]
+            with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in files]):
+                self.assertFalse(r.supports_owner(dict(obs_commit="abc", chiaki_commit="def")))
 
     def test_obs_release(self):
         obs = dict(self.asset, name="OBS-Studio-Windows-x64.zip")
         setup = dict(self.asset, name="OBS-Studio-Windows-x64-Setup.exe")
         with patch.object(r, "api", side_effect=[
-            dict(tag_name="v6.1.4", assets=[dict(self.asset, name="PadForge-v6.1.4-win-x64.zip"),
-                dict(self.asset, name="PadForge-v6.1.4-win-x64-lite.zip")]),
             dict(tag_name="latest", assets=[self.asset, dict(self.asset, name="chiaki-ng-Windows-Source.zip")]),
             dict(tag_name="33.0.3-ruhui.5", assets=[setup, obs]),
-            *[{"object": {"type": "commit", "sha": c * 40}} for c in "abc"]
+            *[{"object": {"type": "commit", "sha": c * 40}} for c in "ab"]
         ]) as api:
             data = r.snapshot()
-        self.assertEqual(api.call_args_list[1].args[0], "ruhui12621-hub/chiaki-ng-controller")
-        self.assertEqual(api.call_args_list[2].args[0], "ruhui12621-hub/obs-studio")
-        self.assertEqual(data["pad"]["name"], "PadForge-v6.1.4-win-x64-lite.zip")
+        self.assertEqual(api.call_args_list[0].args[0], "ruhui12621-hub/chiaki-ng-controller")
+        self.assertEqual(api.call_args_list[1].args[0], "ruhui12621-hub/obs-studio")
+        self.assertEqual(api.call_count, 4)
         self.assertEqual(data["obs"]["name"], obs["name"])
         self.assertNotEqual(r.key(data), r.key(dict(data, obs=dict(obs, id=99))))
 
         self.assertEqual(data["obs_commit"], "a" * 40)
         self.assertEqual(data["chiaki_commit"], "b" * 40)
-        self.assertEqual(data["pad_commit"], "c" * 40)
 
     def test_release_must_match_compatibility_check(self):
-        data = dict(launcher="a", chiaki_commit="b", obs_commit="c", pad_commit="d", obs=self.asset)
+        data = dict(launcher="a", chiaki_commit="b", obs_commit="c", obs=self.asset)
         r.require_tested(data, r.key(data))
         with self.assertRaises(ValueError):
             r.require_tested(data, None)

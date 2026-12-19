@@ -18,7 +18,7 @@ def main():
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
             print("## " + ("Updates detected" if needed else "Already current"), file=out)
-            for component in ("obs", "chiaki", "pad"):
+            for component in ("obs", "chiaki"):
                 print(f"- {component}: {data[component+'_tag']} / {data[component+'_commit']}", file=out)
     if os.getenv("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
