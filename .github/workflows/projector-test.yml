@@ -1,0 +1,37 @@
+name: Windows fullscreen projector integration
+on:
+  push:
+    branches: [ci/projector-tests]
+permissions:
+  contents: read
+jobs:
+  projector:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: ruhui12621-hub/obs-studio
+          ref: d772fdb9ad37bf3924162d9c06023217cc78fcc4
+          path: obs
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: ruhui12621-hub/chiaki-ng-controller
+          ref: 5674ecc6262e9e48c6f01dd05fd1f123d2614f1a
+          path: chi
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ucrt64
+          pacboy: gcc:p qt6-base:p pkgconf:p
+      - name: Exercise both sides over the Windows named pipe
+        shell: msys2 {0}
+        run: |
+          cp obs/frontend/widgets/ProjectorControls.hpp tests/
+          gcc -Ichi/lib/include -c chi/lib/src/controller.c -o controller.o
+          g++ -std=c++17 -Ichi/lib/include -Ichi/gui/include tests/projector.cpp controller.o $(pkg-config --cflags --libs Qt6Network Qt6Widgets Qt6Test) -o projector-test.exe
+          ./projector-test.exe
