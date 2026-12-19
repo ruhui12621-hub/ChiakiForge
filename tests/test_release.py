@@ -55,7 +55,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse((self.root / "outside").exists())
 
     def test_skip_only_a_complete_matching_release(self):
-        data = {name: dict(self.asset, name=name + ".zip") for name in ("chiaki", "source", "pad")}
+        data = {name: dict(self.asset, name=name + ".zip") for name in ("chiaki", "source", "pad", "obs")}
         assets = list(data.values()) + [dict(self.asset, name=name) for name in (r.BUNDLE, "SHA256SUMS.txt")]
         published = {"body": "<!-- build:" + r.key(data) + " -->", "assets": assets}
         self.assertTrue(r.current(data, published))
@@ -65,3 +65,26 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(r.current(data, dict(published, assets=assets[:i] + assets[i+1:])))
         wrong = [dict(assets[0], digest="sha256:" + "a"*64)] + assets[1:]
         self.assertFalse(r.current(data, dict(published, assets=wrong)))
+
+    def test_controller_source(self):
+        commit = "a" * 40
+        text = (f"Commit: https://github.com/{r.CHI}/tree/{commit}\n"
+                f"Source archive: chiaki-ng-windows-source-{commit}-123-1.zip\n")
+        self.assertEqual(r.controller_source(text)[2], commit)
+        for old in (text.replace("-controller", ""), text.replace(commit, "b"*40, 1)):
+            with self.assertRaises(ValueError):
+                r.controller_source(old)
+
+    def test_obs_release(self):
+        obs = dict(self.asset, name="OBS-Studio-Windows-x64.zip")
+        setup = dict(self.asset, name="OBS-Studio-Windows-x64-Setup.exe")
+        with patch.object(r, "api", side_effect=[
+            dict(tag_name="v6.1.4", assets=[dict(self.asset, name="PadForge-v6.1.4-win-x64.zip")]),
+            dict(tag_name="latest", assets=[self.asset, dict(self.asset, name="chiaki-ng-Windows-Source.zip")]),
+            dict(tag_name="33.0.3-ruhui.5", assets=[setup, obs])
+        ]) as api:
+            data = r.snapshot()
+        self.assertEqual(api.call_args_list[1].args[0], "ruhui12621-hub/chiaki-ng-controller")
+        self.assertEqual(api.call_args_list[2].args[0], "ruhui12621-hub/obs-studio")
+        self.assertEqual(data["obs"]["name"], obs["name"])
+        self.assertNotEqual(r.key(data), r.key(dict(data, obs=dict(obs, id=99))))

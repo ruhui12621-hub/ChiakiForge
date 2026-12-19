@@ -113,6 +113,17 @@ class Launcher
                 throw new Exception("Chiaki 启动后退出，请检查是否完整解压及显卡驱动。");
     }
 
+    static void StartObs(string path)
+    {
+        if (Running("obs64")) return;
+        var info = new ProcessStartInfo(path) {
+            WorkingDirectory = Path.GetDirectoryName(path), UseShellExecute = false
+        };
+        using (var p = Process.Start(info))
+            if (p.WaitForExit(1800) && !Running("obs64"))
+                throw new Exception("OBS 启动后退出，请检查 OBS 日志和显卡驱动。");
+    }
+
     static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -126,9 +137,17 @@ class Launcher
                 if (!first) return 0;
                 Console.WriteLine("ChiakiForge   |   1 / 3   正在定位并校验程序…");
                 string pad = Locate("PadForge.exe", Pins.Pad);
-                string chiaki = Locate("chiaki.exe", Pins.Chiaki);
-                if (check) { Console.WriteLine(pad + "\n" + chiaki); return 0; }
-                if (Running("chiaki")) throw new Exception("Chiaki 已在运行。如需重新连接手柄，请退出 Chiaki 后再启动。");
+                bool padOnly = args.Contains("--pad-only");
+                string chiaki = null;
+                if (check || !padOnly)
+                {
+                    chiaki = Locate("chiaki.exe", Pins.Chiaki);
+                    string obs = Locate("obs64.exe", Pins.Obs);
+                    if (check) { Console.WriteLine(pad + "\n" + chiaki + "\n" + obs); return 0; }
+                    Console.WriteLine("正在启动或复用 OBS Studio…");
+                    StartObs(obs);
+                    if (Running("chiaki")) { Console.WriteLine("Chiaki 已在运行。"); return 0; }
+                }
                 if (!Running("PadForge")) Start(pad, true);
                 Console.WriteLine("2 / 3   等待 PadForge 的虚拟 DualSense 和音频接口。请连接 Xbox 手柄并完成首次驱动安装。");
                 var timer = Stopwatch.StartNew();
@@ -143,7 +162,7 @@ class Launcher
                         throw new Exception("未检测到完整虚拟 DualSense。请检查 PadForge、HIDMaestro 和手柄映射，必要时重启电脑。");
                     Thread.Sleep(1000);
                 }
-                if (args.Contains("--pad-only")) return 0;
+                if (padOnly) return 0;
                 Console.WriteLine("3 / 3   正在启动 Chiaki，使用其已保存的自动连接设置。");
                 if (!Running("chiaki")) Start(chiaki, false);
                 return 0;

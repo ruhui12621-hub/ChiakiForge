@@ -1,4 +1,4 @@
-"""Build on Windows. Read the two upstream repositories, write only ChiakiForge."""
+"""Build on Windows. Read three upstream repositories, write only ChiakiForge."""
 import hashlib
 import json
 import os
@@ -14,7 +14,8 @@ import zipfile
 OWNER = "ruhui12621-hub"
 DEST = OWNER + "/ChiakiForge"
 PAD = OWNER + "/padforge"
-CHI = OWNER + "/chiaki-ng"
+CHI = OWNER + "/chiaki-ng-controller"
+OBS = OWNER + "/obs-studio"
 OUT = Path("dist")
 BUNDLE = "ChiakiForge-Windows-x64.zip"
 
@@ -39,13 +40,18 @@ def pick(release, pattern):
 
 def snapshot():
     pad = api(PAD, "releases/latest")
-    chi = api(CHI, "releases/latest")
+    chi = api(CHI, "releases/tags/latest")
+    obs = api(OBS, "releases/latest")
+    if not re.fullmatch(r"[0-9A-Za-z._-]+", obs["tag_name"]):
+        raise ValueError("Unexpected OBS version")
     version = pad["tag_name"]
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Unexpected PadForge version")
     return {
         "launcher": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "pad_tag": version, "chiaki_tag": chi["tag_name"],
+        "obs_tag": obs["tag_name"],
+        "obs": pick(obs, r"OBS-Studio-Windows-x64\.zip"),
         "pad": pick(pad, rf"PadForge-{re.escape(version)}-win-x64\.zip"),
         "chiaki": pick(chi, r"chiaki-ng-Windows-x64\.zip"),
         "source": pick(chi, r"chiaki-ng-Windows-Source\.zip")
@@ -108,15 +114,23 @@ def unpack(archive, dest, exe):
     return matches[0]
 
 
+def controller_source(source):
+    archive = re.search(r"(?m)^Source archive: (chiaki-ng-windows-source-([a-f0-9]{40})-[0-9]+-[0-9]+\.zip)$", source)
+    if not archive or f"Commit: https://github.com/{CHI}/tree/{archive[2]}" not in source.splitlines():
+        raise ValueError("Missing controller build provenance")
+    return archive
+
+
 def build(data):
     base = OUT / "ChiakiForge"
     base.mkdir()
     pad = unpack(download(data["pad"], PAD), base / "PadForge", "PadForge.exe")
     chi = unpack(download(data["chiaki"], CHI), base / "Chiaki", "chiaki.exe")
+    obs = unpack(download(data["obs"], OBS), base / "OBS", "obs64.exe")
+    if not (obs.parent / "obs.dll").is_file():
+        raise ValueError("Missing OBS runtime")
     source = (chi.parent / "SOURCE.txt").read_text(encoding="utf-8-sig")
-    archive = re.search(r"Source archive: https://github.com/ruhui12621-hub/chiaki-ng/releases/download/windows-source-archive/(chiaki-ng-windows-source-([a-f0-9]{40})-[0-9]+-[0-9]+\.zip)", source)
-    if not archive:
-        raise ValueError("Missing Chiaki source provenance")
+    archive = controller_source(source)
     archived = pick(api(CHI, "releases/tags/windows-source-archive"), re.escape(archive[1]))
     if archived["digest"] != data["source"]["digest"]:
         raise ValueError("Chiaki binary/source mismatch. Retry after upstream finishes publishing.")
@@ -127,7 +141,7 @@ def build(data):
           base / "PadForge-LICENSE.txt")
     shutil.copyfile("README.md", base / "README.md")
     shutil.copyfile("LICENSE", base / "Launcher-LICENSE.txt")
-    hashes = {"Pad": sha(pad), "Chiaki": sha(chi)}
+    hashes = {"Pad": sha(pad), "Chiaki": sha(chi), "Obs": sha(obs)}
     pins = OUT / "Pins.cs"
     pins.write_text("static class Pins {\n" + "".join(
         f'public const string {name} = "{h}";\n' for name, h in hashes.items()) + "}\n")
@@ -159,7 +173,7 @@ def current(data, release):
     assets = {a["name"]: a for a in release["assets"] if a["state"] == "uploaded" and a["size"] > 0}
     if BUNDLE not in assets or "SHA256SUMS.txt" not in assets:
         return False
-    for name in ("pad", "chiaki", "source"):
+    for name in ("pad", "chiaki", "source", "obs"):
         item = data[name]
         if assets.get(item["name"], {}).get("digest") != item["digest"]:
             return False
@@ -184,7 +198,7 @@ def main():
     if not publish:
         return
     source = download(data["source"], CHI)
-    files = [OUT / BUNDLE, OUT / data["pad"]["name"], OUT / data["chiaki"]["name"], source]
+    files = [OUT / BUNDLE, OUT / data["pad"]["name"], OUT / data["chiaki"]["name"], source, OUT / data["obs"]["name"]]
     sums = OUT / "SHA256SUMS.txt"
     sums.write_text("".join(f"{sha(p)}  {p.name}\n" for p in files), encoding="ascii")
     files.append(sums)
@@ -194,10 +208,11 @@ def main():
     notes = OUT / "notes.md"
     notes.write_text(f"""[下载完整启动包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
 
-完整解压后运行 ChiakiForge.exe。首次使用需完成驱动安装和主机配对。已在 Chiaki 设为自动连接的主机会沿用该设置。
+完整解压后运行 ChiakiForge.exe，自动打开 OBS 和 PadForge，手柄就绪后启动仅手柄版 Chiaki。首次使用需完成驱动安装和主机配对。
 
 - [PadForge {version}](https://github.com/{PAD}/releases/tag/{version}) · PadForge Contributors · CC BY-NC-SA 4.0
-- [Chiaki-ng {commit[:8]}](https://github.com/{CHI}/tree/{commit}) · AGPL v3 with OpenSSL permission · [Matching source](https://github.com/{DEST}/releases/download/{tag}/{source.name})
+- [OBS Studio {data["obs_tag"]}](https://github.com/{OBS}/releases/tag/{data["obs_tag"]}) · [源码](https://github.com/{OBS}/tree/{data["obs_tag"]}) · GPL v2 or later
+- [chiaki-ng-controller {commit[:8]}](https://github.com/{CHI}/tree/{commit}) · AGPL v3 with OpenSSL permission · [Matching source](https://github.com/{DEST}/releases/download/{tag}/{source.name})
 
 原始 ZIP 未改动。各组件独立授权，详见包内许可文件。请勿将 GitHub 自动生成的源码包当作启动包。
 
@@ -205,7 +220,7 @@ def main():
     if snapshot() != data:
         raise ValueError("Upstream changed during packaging")
     gh("create", tag, "--draft", "--target", data["launcher"], "--title",
-       f"ChiakiForge · PadForge {version} + Chiaki {commit[:8]}", "--notes-file", str(notes))
+       f"ChiakiForge · PadForge {version} + Chiaki Controller {commit[:8]} + OBS {data['obs_tag']}", "--notes-file", str(notes))
     gh("upload", tag, *map(str, files))
     release = next(r for r in api(DEST, "releases?per_page=20") if r["tag_name"] == tag)
     if {a["name"]: a["digest"] for a in release["assets"]} != {p.name: "sha256:" + sha(p) for p in files}:
