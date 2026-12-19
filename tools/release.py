@@ -1,0 +1,206 @@
+"""Build on Windows. Read the two upstream repositories, write only ChiakiForge."""
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import urllib.request
+import zipfile
+
+OWNER = "ruhui12621-hub"
+DEST = OWNER + "/ChiakiForge"
+PAD = OWNER + "/padforge"
+CHI = OWNER + "/chiaki-ng"
+OUT = Path("dist")
+BUNDLE = "ChiakiForge-Windows-x64.zip"
+
+
+def api(repo, path):
+    request = urllib.request.Request("https://api.github.com/repos/" + repo + "/" + path)
+    if os.getenv("GH_TOKEN"):
+        request.add_header("Authorization", "Bearer " + os.environ["GH_TOKEN"])
+    with urllib.request.urlopen(request, timeout=40) as response:
+        return json.load(response)
+
+
+def pick(release, pattern):
+    matches = [a for a in release["assets"] if re.fullmatch(pattern, a["name"])]
+    if len(matches) != 1:
+        raise ValueError("Expected one asset matching " + pattern)
+    a = matches[0]
+    if a["state"] != "uploaded" or not re.fullmatch(r"sha256:[0-9a-f]{64}", a["digest"] or ""):
+        raise ValueError("Incomplete release or missing SHA-256")
+    return {k: a[k] for k in ("id", "name", "size", "digest", "browser_download_url")}
+
+
+def snapshot():
+    pad = api(PAD, "releases/latest")
+    chi = api(CHI, "releases/latest")
+    version = pad["tag_name"]
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Unexpected PadForge version")
+    return {
+        "launcher": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        "pad_tag": version, "chiaki_tag": chi["tag_name"],
+        "pad": pick(pad, rf"PadForge-{re.escape(version)}-win-x64\.zip"),
+        "chiaki": pick(chi, r"chiaki-ng-Windows-x64\.zip"),
+        "source": pick(chi, r"chiaki-ng-Windows-Source\.zip")
+    }
+
+
+def key(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def fetch(url, path):
+    subprocess.run(["curl.exe", "--fail", "--silent", "--show-error", "--location",
+                    "--proto", "=https", "--retry", "3", "--max-time", "900",
+                    "--output", str(path), url], check=True)
+
+
+def download(asset, repo):
+    url = asset["browser_download_url"]
+    if not url.startswith("https://github.com/" + repo + "/releases/download/"):
+        raise ValueError("Unexpected release origin")
+    path = OUT / asset["name"]
+    if not path.exists():
+        fetch(url, path)
+    if path.stat().st_size != asset["size"] or "sha256:" + sha(path) != asset["digest"]:
+        raise ValueError("Release changed or corrupt: " + path.name)
+    return path
+
+
+def unpack(archive, dest, exe):
+    seen = set()
+    with zipfile.ZipFile(archive) as z:
+        if sum(x.file_size for x in z.infolist()) > 4 * 1024**3:
+            raise ValueError("Unexpected expanded size")
+        for entry in z.infolist():
+            name = entry.filename
+            path = PurePosixPath(name)
+            if (not path.parts or path.is_absolute() or "\\" in name or ":" in name
+                    or any(part in (".", "..") or part.endswith((" ", ".")) or
+                           re.fullmatch(r"(?i)(con|aux|prn|nul|com\d|lpt\d)(\..*)?", part)
+                           for part in path.parts)
+                    or stat.S_ISLNK(entry.external_attr >> 16)
+                    or str(path).casefold() in seen):
+                raise ValueError("Unsafe or ambiguous archive entry: " + name)
+            seen.add(str(path).casefold())
+            target = dest.joinpath(*path.parts)
+            if entry.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as src, target.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+    matches = [p for p in dest.rglob("*") if p.name.casefold() == exe.casefold() and p.is_file()]
+    if len(matches) != 1:
+        raise ValueError("Expected a unique " + exe)
+    return matches[0]
+
+
+def build(data):
+    base = OUT / "ChiakiForge"
+    base.mkdir()
+    pad = unpack(download(data["pad"], PAD), base / "PadForge", "PadForge.exe")
+    chi = unpack(download(data["chiaki"], CHI), base / "Chiaki", "chiaki.exe")
+    source = (chi.parent / "SOURCE.txt").read_text(encoding="utf-8-sig")
+    archive = re.search(r"Source archive: https://github.com/ruhui12621-hub/chiaki-ng/releases/download/windows-source-archive/(chiaki-ng-windows-source-([a-f0-9]{40})-[0-9]+-[0-9]+\.zip)", source)
+    if not archive:
+        raise ValueError("Missing Chiaki source provenance")
+    archived = pick(api(CHI, "releases/tags/windows-source-archive"), re.escape(archive[1]))
+    if archived["digest"] != data["source"]["digest"]:
+        raise ValueError("Chiaki binary/source mismatch. Retry after upstream finishes publishing.")
+    for name in ["COPYING", "THIRD-PARTY-NOTICES.txt", "MODIFICATIONS.txt"]:
+        if not (chi.parent / name).is_file():
+            raise ValueError("Missing " + name)
+    fetch("https://raw.githubusercontent.com/" + PAD + "/" + data["pad_tag"] + "/LICENSE",
+          base / "PadForge-LICENSE.txt")
+    shutil.copyfile("README.md", base / "README.md")
+    shutil.copyfile("LICENSE", base / "Launcher-LICENSE.txt")
+    hashes = {"Pad": sha(pad), "Chiaki": sha(chi)}
+    pins = OUT / "Pins.cs"
+    pins.write_text("static class Pins {\n" + "".join(
+        f'public const string {name} = "{h}";\n' for name, h in hashes.items()) + "}\n")
+    launcher = base / "ChiakiForge.exe"
+    csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    subprocess.run([csc, "/nologo", "/platform:x64", "/optimize+", "/codepage:65001",
+                    "/r:System.Management.dll", "/out:" + str(launcher), Path("src/Launcher.cs"), pins], check=True)
+    subprocess.run([launcher, "--check"], check=True)
+    manifest = {**data, "chiaki_commit": archive[2], "executables": {**hashes, "Launcher": sha(launcher)}}
+    (base / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    bundle = OUT / BUNDLE
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        for path in sorted(base.rglob("*")):
+            if path.is_file():
+                z.write(path, path.relative_to(OUT))
+    with zipfile.ZipFile(bundle) as z:
+        if z.testzip():
+            raise ValueError("Bundle CRC failure")
+    return manifest
+
+
+def gh(*args):
+    subprocess.run(["gh", "release", *args, "--repo", DEST], check=True)
+
+
+def main():
+    publish = sys.argv[1:] == ["--publish"]
+    if publish and (os.getenv("GITHUB_REPOSITORY") != DEST or os.getenv("GITHUB_REF") != "refs/heads/main"):
+        raise ValueError("Publishing restricted to ChiakiForge main")
+    data = snapshot()
+    fingerprint = key(data)
+    marker = "<!-- build:" + fingerprint + " -->"
+    if publish:
+        releases = api(DEST, "releases?per_page=10")
+        latest = next((r for r in releases if not r["draft"] and not r["prerelease"]), None)
+        if latest and marker in (latest["body"] or "") and any(a["name"] == BUNDLE for a in latest["assets"]):
+            print("Already current:", fingerprint)
+            return
+    OUT.mkdir(exist_ok=True)
+    manifest = build(data)
+    if not publish:
+        return
+    source = download(data["source"], CHI)
+    files = [OUT / BUNDLE, OUT / data["pad"]["name"], OUT / data["chiaki"]["name"], source]
+    sums = OUT / "SHA256SUMS.txt"
+    sums.write_text("".join(f"{sha(p)}  {p.name}\n" for p in files), encoding="ascii")
+    files.append(sums)
+    run = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+    tag = "build-" + run
+    version, commit = data["pad_tag"], manifest["chiaki_commit"]
+    notes = OUT / "notes.md"
+    notes.write_text(f"""[下载完整启动包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
+
+完整解压后运行 ChiakiForge.exe。首次使用需完成驱动安装和主机配对。已在 Chiaki 设为自动连接的主机会沿用该设置。
+
+- [PadForge {version}](https://github.com/{PAD}/releases/tag/{version}) · PadForge Contributors · CC BY-NC-SA 4.0
+- [Chiaki-ng {commit[:8]}](https://github.com/{CHI}/tree/{commit}) · AGPL v3 with OpenSSL permission · [Matching source](https://github.com/{DEST}/releases/download/{tag}/{source.name})
+
+原始 ZIP 未改动。各组件独立授权，详见包内许可文件。请勿将 GitHub 自动生成的源码包当作启动包。
+
+{marker}""", encoding="utf-8")
+    if snapshot() != data:
+        raise ValueError("Upstream changed during packaging")
+    gh("create", tag, "--draft", "--target", data["launcher"], "--title",
+       f"ChiakiForge · PadForge {version} + Chiaki {commit[:8]}", "--notes-file", str(notes))
+    gh("upload", tag, *map(str, files))
+    release = next(r for r in api(DEST, "releases?per_page=20") if r["tag_name"] == tag)
+    if {a["name"]: a["digest"] for a in release["assets"]} != {p.name: "sha256:" + sha(p) for p in files}:
+        raise ValueError("Uploaded files do not match local checksums")
+    if api(DEST, "commits/main")["sha"] != data["launcher"] or snapshot() != data:
+        raise ValueError("Newer build available, leaving this release unpublished")
+    gh("edit", tag, "--draft=false", "--latest")
+
+
+if __name__ == "__main__":
+    main()
