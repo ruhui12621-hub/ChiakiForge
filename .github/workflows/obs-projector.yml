@@ -1,12 +1,14 @@
 name: Build pinned OBS projector for ChiakiForge
 on:
-  push:
-    branches: ['ci/obs-projector']
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      obs_commit:
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: windows-release-${{ github.ref }}
+  group: emergency-obs-${{ inputs.obs_commit }}
   cancel-in-progress: false
 jobs:
   build:
@@ -20,7 +22,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: ruhui12621-hub/obs-studio
-          ref: d772fdb9ad37bf3924162d9c06023217cc78fcc4
+          ref: ${{ inputs.obs_commit }}
           submodules: recursive
           persist-credentials: false
       - name: Install MSVC 14.44 ATL
@@ -46,13 +48,15 @@ jobs:
           cmake --install build_x64 --config Release --prefix "$PWD/.github/ruhui/stage"
       - name: Validate files and package Windows x64
         working-directory: .github/ruhui
+        env:
+          OBS_COMMIT: ${{ inputs.obs_commit }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           Get-ChildItem stage -Recurse -Filter *.pdb -File | Remove-Item
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
           $env:Path = "${env:ProgramFiles(x86)}\NSIS;$env:Path"
-          if ((git rev-parse HEAD) -ne "d772fdb9ad37bf3924162d9c06023217cc78fcc4") { throw "Unexpected OBS commit" }
+          if ((git rev-parse HEAD) -ne $env:OBS_COMMIT) { throw "Unexpected OBS commit" }
           (Get-Content -Raw pack.ps1).Replace('$env:GITHUB_SHA.Substring(0,9)', '(git rev-parse HEAD).Substring(0,9)') | Set-Content pack-projector.ps1
           ./pack-projector.ps1
           7z a -tzip -mx=5 OBS-Studio-Windows-x64.zip ./stage/*
@@ -62,7 +66,7 @@ jobs:
           } | Set-Content SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: windows-x64
+          name: obs-windows-x64-${{ inputs.obs_commit }}
           path: |
             .github/ruhui/OBS-Studio-Windows-x64-Setup.exe
             .github/ruhui/OBS-Studio-Windows-x64.zip
