@@ -97,28 +97,26 @@ class Launcher
         return false;
     }
 
-    static void Start(string path, bool pad)
+    static void StartPad(string path)
     {
-        var info = new ProcessStartInfo(path, pad ? "--minimized" : "") {
-            WorkingDirectory = Path.GetDirectoryName(path), UseShellExecute = pad
+        var info = new ProcessStartInfo(path, "--minimized") {
+            WorkingDirectory = Path.GetDirectoryName(path), UseShellExecute = true
         };
-        if (!pad)
-        {
-            // Limit only this child's SDL input. Do not change the user's system.
-            info.EnvironmentVariables["SDL_XINPUT_ENABLED"] = "0";
-            info.EnvironmentVariables["SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT"] = "0x054c/0x0ce6";
-        }
-        using (var p = Process.Start(info))
-            if (!pad && p.WaitForExit(1800) && !Running("chiaki"))
-                throw new Exception("Chiaki 启动后退出，请检查是否完整解压及显卡驱动。");
+        using (Process.Start(info)) {}
     }
 
-    static void StartObs(string path)
+    static void StartObs(string path, string controller)
     {
-        if (Running("obs64")) return;
+        if (Running("obs64"))
+        {
+            Console.WriteLine("复用已运行的 OBS。若需要整合版联动，请先退出其他版本。");
+            return;
+        }
         var info = new ProcessStartInfo(path) {
             WorkingDirectory = Path.GetDirectoryName(path), UseShellExecute = false
         };
+        info.EnvironmentVariables["CHIAKI_CONTROLLER_EXE"] = controller;
+        info.EnvironmentVariables["CHIAKIFORGE_CONTROLLER"] = "1";
         using (var p = Process.Start(info))
             if (p.WaitForExit(1800) && !Running("obs64"))
                 throw new Exception("OBS 启动后退出，请检查 OBS 日志和显卡驱动。");
@@ -135,21 +133,24 @@ class Launcher
             using (var mutex = new Mutex(true, @"Local\ChiakiForge.Start", out first))
             {
                 if (!first) return 0;
-                Console.WriteLine("ChiakiForge   |   1 / 3   正在定位并校验程序…");
+                Console.WriteLine("ChiakiForge   |   正在定位并校验程序…");
                 string pad = Locate("PadForge.exe", Pins.Pad);
                 bool padOnly = args.Contains("--pad-only");
-                string chiaki = null;
+                string chiaki = null, obs = null;
                 if (check || !padOnly)
                 {
                     chiaki = Locate("chiaki.exe", Pins.Chiaki);
-                    string obs = Locate("obs64.exe", Pins.Obs);
+                    obs = Locate("obs64.exe", Pins.Obs);
                     if (check) { Console.WriteLine(pad + "\n" + chiaki + "\n" + obs); return 0; }
-                    Console.WriteLine("正在启动或复用 OBS Studio…");
-                    StartObs(obs);
-                    if (Running("chiaki")) { Console.WriteLine("Chiaki 已在运行。"); return 0; }
                 }
-                if (!Running("PadForge")) Start(pad, true);
-                Console.WriteLine("2 / 3   等待 PadForge 的虚拟 DualSense 和音频接口。请连接 Xbox 手柄并完成首次驱动安装。");
+                if (!Running("PadForge")) StartPad(pad);
+                if (!padOnly)
+                {
+                    Console.WriteLine("正在启动或复用 OBS Studio…");
+                    StartObs(obs, chiaki);
+                    return 0;
+                }
+                Console.WriteLine("等待 PadForge 的虚拟 DualSense 和音频接口。请连接 Xbox 手柄并完成首次驱动安装。");
                 var timer = Stopwatch.StartNew();
                 while (true)
                 {
@@ -162,9 +163,6 @@ class Launcher
                         throw new Exception("未检测到完整虚拟 DualSense。请检查 PadForge、HIDMaestro 和手柄映射，必要时重启电脑。");
                     Thread.Sleep(1000);
                 }
-                if (padOnly) return 0;
-                Console.WriteLine("3 / 3   正在启动 Chiaki，使用其已保存的自动连接设置。");
-                if (!Running("chiaki")) Start(chiaki, false);
                 return 0;
             }
         }

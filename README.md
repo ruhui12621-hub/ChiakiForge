@@ -2,16 +2,16 @@
 
 [下载 Windows x64 整合包](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest/download/ChiakiForge-Windows-x64.zip) · [查看版本与校验值](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest) · [同步状态](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)
 
-启动器打开 [OBS Studio](https://github.com/ruhui12621-hub/obs-studio) 和 [PadForge](https://github.com/ruhui12621-hub/padforge)。虚拟 DualSense 的控制和音频接口就绪后，启动 [chiaki-ng-controller](https://github.com/ruhui12621-hub/chiaki-ng-controller) 向主机发送手柄输入。
+启动器校验三个程序，启动或复用 PadForge 和 OBS。整合版 OBS 加载完成后自动启动 Chiaki。Chiaki 通过托盘运行，连接上次成功使用的 PS5。
 
 ## 第一次使用
 
 1. 在 Windows 10 / 11 x64 上将整个 ZIP 解压到独立、可写的短路径，例如 `C:\Games`。请勿在压缩包内直接运行。启动器使用系统 .NET Framework 4.8。
 2. 连接一只支持扳机震动的 Xbox One / Series 手柄，双击 **ChiakiForge.exe**。按提示允许 PadForge 启动和安装 HIDMaestro。需要时安装 HidHide、重启电脑后再次启动。PadForge 在空配置下自动创建完整 DualSense。
 3. OBS 沿用当前用户的配置。首次使用请在场景中添加采集卡的视频和音频源。启动器不会自动录制或直播。若 OBS 已运行，将复用当前会话中的实例。要使用包内版本，请先退出其他版本。
-4. 仅手柄版 Chiaki 默认关闭游戏音视频并保留原生触觉。已有配置优先，如仍有画面，请在 Settings → General → Audio/Video 选择 Audio and Video Disabled 并重连。首次在 Chiaki 中配对主机，把目标主机设为自动连接。以后启动时由 Chiaki 发现并连接该主机。主机须可达，未设置时会显示主机列表。启动器不读取账号、配对密钥或 PIN。
+4. 首次使用时点击托盘里的 Chiaki 图标，配对并连接 PS5。只注册一台时可以直接自动选择。多台时先手动连接一次。OBS 启动的 Chiaki 只在本次运行中禁用游戏音视频。启动器不读取账号、配对密钥或 PIN。
 
-关闭 Chiaki 后，OBS 和 PadForge 继续运行。再次启动时会复用当前会话的 PadForge。切换版本前请退出三个程序。请将新包解压到新目录，如需保留映射可复制旧版 PadForge.xml 到新 PadForge.exe 旁。没有本机后台更新服务。
+退出最后一个关联的 OBS 约 3 秒后，Chiaki 请求已连接的 PS5 待机，然后退出。OBS 崩溃也会触发此行为。PadForge 继续运行。手动启动 chiaki.exe 时保持独立，随后启动 OBS 不会接管它。直接运行包内 OBS 也会联动，无需先运行启动器。切换版本前请退出三个程序，并将新包解压到新目录。如需保留映射，可把旧版 PadForge.xml 复制到新 PadForge.exe 旁。
 
 ## 全屏投影控制
 
@@ -30,7 +30,7 @@
 
 - 启动器按文件名与构建时记录的 SHA-256 在自身目录下递归定位程序。可移动完整子目录，请勿混放多个版本或单独替换 EXE。用 `ChiakiForge.exe --check` 仅检查文件。
 - 运行 `ChiakiForge.exe --pad-only` 只启动与检查 PadForge。运行 `ChiakiForge.exe --probe` 检查当前虚拟手柄，返回 0 表示接口就绪，2 表示未就绪。
-- 等待超过 120 秒时，请检查 PadForge 的输出是否为完整 DualSense（dualsense-composite），实体手柄是否有输入、驱动是否就绪。启动器仅对新启动的 Chiaki 进程限制 SDL 的手柄来源，不改系统环境、默认音频或用户配置。
+- 普通启动不等待虚拟设备。使用 `--pad-only` 等待超过 120 秒时，请检查 PadForge 的完整 DualSense 输出、驱动和手柄映射。整合版 OBS 仅为新启动的 Chiaki 限制 SDL 手柄来源，不改系统环境。
 - 已运行的 Chiaki 不会被强制退出。若连接时出现重复输入，请退出 Chiaki，检查 HidHide 后重新启动。
 
 ## 同步与打包
@@ -54,7 +54,7 @@
 1. Linux 任务比对三个发行版的提交、附件编号、SHA-256 和启动器提交。没有变化且附件完整时跳过 Windows 任务。
 2. 只读 Windows 任务检出发行标签对应的 OBS 和 Chiaki 源码，用模拟投影窗口测试实际的 Qt 控制栏、命名管道、全屏切换、按键、滑动和断线释放。该测试不需要 PS5，也不代替真实设备验证。
 3. 独立的发布任务核对测试时记录的版本，校验三个原始 ZIP、Chiaki 源码、启动器和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
-4. 先上传草稿，核对附件摘要后才切换最新版。包内 `manifest.json` 记录各组件提交及程序摘要。发布页保留原始 ZIP、Chiaki 对应源码、整合包和 SHA256SUMS.txt。
+4. 首次使用时点击托盘里的 Chiaki 图标，配对并连接 PS5。只注册一台时可以直接自动选择。多台时先手动连接一次。OBS 启动的 Chiaki 只在本次运行中禁用游戏音视频。启动器不读取账号、配对密钥或 PIN。
 
 ### 备用流程
 

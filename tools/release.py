@@ -72,6 +72,21 @@ def snapshot():
     }
 
 
+def supports_owner(data):
+    # During rollout either upstream can finish first. Check the exact release
+    # sources instead of assuming chronological tags or using branch HEAD.
+    import base64
+    for repo, path, commit in (
+        (OBS, "frontend/widgets/OBSBasic.cpp", data["obs_commit"]),
+        (CHI, "gui/src/main.cpp", data["chiaki_commit"]),
+    ):
+        blob = api(repo, f"contents/{path}?ref={commit}")
+        marker = b"StartChiakiController();" if repo == OBS else b'"parent-pid"'
+        if marker not in base64.b64decode(blob["content"]):
+            return False
+    return True
+
+
 def key(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:20]
 
@@ -230,7 +245,7 @@ def main():
     notes = OUT / "notes.md"
     notes.write_text(f"""[下载完整启动包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
 
-完整解压后运行 ChiakiForge.exe，自动打开 OBS 和 PadForge，手柄就绪后启动仅手柄版 Chiaki。首次使用需完成驱动安装和主机配对。
+完整解压后运行 ChiakiForge.exe，启动 PadForge 和 OBS。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成驱动安装和主机配对。
 
 连接主机后，在 OBS 单画面全屏投影中移动鼠标显示控制栏。左键拖动画面模拟触控板，PS 支持短按和长按。窗口投影和多画面投影不启用此功能。若已有旧版 OBS 或 Chiaki 正在运行，请先退出再启动整合包。
 

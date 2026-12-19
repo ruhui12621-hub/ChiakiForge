@@ -16,6 +16,14 @@ class ReleaseTests(unittest.TestCase):
                           name="chiaki-ng-Windows-x64.zip", size=2,
                           browser_download_url="https://github.com/" + r.CHI + "/releases/download/latest/chiaki-ng-Windows-x64.zip")
 
+    def test_matching_lifecycle(self):
+        import base64
+        data = dict(obs_commit="abc", chiaki_commit="def")
+        for obs, chi, expected in [(b"", b"", False), (b"StartChiakiController();", b"", False),
+                                   (b"", b'"parent-pid"', False), (b"StartChiakiController();", b'"parent-pid"', True)]:
+            with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi)]):
+                self.assertEqual(r.supports_owner(data), expected)
+
     def test_reused_latest_tag(self):
         a = {"chiaki": self.asset, "chiaki_tag": "latest"}
         b = {**a, "chiaki": dict(self.asset, id=43)}
