@@ -58,7 +58,7 @@
 
 ### 备用流程
 
-[Emergency OBS build](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/emergency-obs.yml) 仅供 OBS 自身构建不可用时手动运行。选择 main，输入 obs-studio 的完整 40 位提交号，调用固定版本的 [ci/obs-projector](https://github.com/ruhui12621-hub/ChiakiForge/tree/ci/obs-projector) 流程。它只生成构建附件，不会修改任何正式版。正常同步仍从 OBS 正式发行版取包。[ci/projector-tests](https://github.com/ruhui12621-hub/ChiakiForge/tree/ci/projector-tests) 保留用于独立联调，正式发布使用 main 的测试和本次实际发行提交。
+[Emergency OBS build](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/emergency-obs.yml) 仅供 OBS 自身构建不可用时手动运行。选择 main 并输入 obs-studio 的完整 40 位提交号。工作流先验证提交，再生成 Windows 构建附件，不修改正式版。正常同步仍从 OBS 正式发行版取包。投影联调已纳入 [main 的同步流程](.github/workflows/sync.yml)。
 
 ## 组件与许可
 
