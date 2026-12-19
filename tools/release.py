@@ -153,6 +153,19 @@ def gh(*args):
     subprocess.run(["gh", "release", *args, "--repo", DEST], check=True)
 
 
+def current(data, release):
+    if not release or "<!-- build:" + key(data) + " -->" not in (release["body"] or ""):
+        return False
+    assets = {a["name"]: a for a in release["assets"] if a["state"] == "uploaded" and a["size"] > 0}
+    if BUNDLE not in assets or "SHA256SUMS.txt" not in assets:
+        return False
+    for name in ("pad", "chiaki", "source"):
+        item = data[name]
+        if assets.get(item["name"], {}).get("digest") != item["digest"]:
+            return False
+    return True
+
+
 def main():
     publish = sys.argv[1:] == ["--publish"]
     if publish and (os.getenv("GITHUB_REPOSITORY") != DEST or os.getenv("GITHUB_REF") != "refs/heads/main"):
@@ -161,9 +174,9 @@ def main():
     fingerprint = key(data)
     marker = "<!-- build:" + fingerprint + " -->"
     if publish:
-        releases = api(DEST, "releases?per_page=10")
+        releases = api(DEST, "releases?per_page=20")
         latest = next((r for r in releases if not r["draft"] and not r["prerelease"]), None)
-        if latest and marker in (latest["body"] or "") and any(a["name"] == BUNDLE for a in latest["assets"]):
+        if current(data, latest):
             print("Already current:", fingerprint)
             return
     OUT.mkdir(exist_ok=True)

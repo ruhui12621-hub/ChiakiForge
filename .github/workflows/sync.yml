@@ -3,19 +3,43 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 3 * * *'
+    - cron: '17 0-2,4-23 * * *'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: chiakiforge-release
   cancel-in-progress: false
 
 jobs:
+  compare:
+    if: >-
+      github.repository == 'ruhui12621-hub/ChiakiForge' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || github.event.schedule == '17 3 * * *' ||
+       vars.CF_DAILY_FALLBACK != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compare release metadata without downloading packages
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check.py
+
   release:
-    if: github.repository == 'ruhui12621-hub/ChiakiForge' && github.ref == 'refs/heads/main'
+    needs: compare
+    if: needs.compare.outputs.needed == 'true'
+    permissions:
+      contents: write
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

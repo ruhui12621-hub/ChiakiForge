@@ -21,7 +21,9 @@
 
 ## 同步与打包
 
-GitHub Actions 在 main 推送、手动运行和每小时第 17 分钟检查两边最新正式 Release。定时任务可能排队。若 GitHub 因长期无活动暂停定时任务，可在 Actions 页重新启用。无需修改来源仓库或配置个人令牌。
+两个来源仓库的 Notify ChiakiForge 工作流在各自 Windows 正式发布流程成功后请求同步。通知只触发 main 的 sync.yml，来源文件始终由 ChiakiForge 从指定仓库重新读取。也可在 Actions 手动运行。先由 Linux 任务比对元数据，只有发现变化或缺失文件才启动 Windows 打包。
+
+维护者需在两个来源仓库分别设置 Actions Secret `CHIAKIFORGE_DISPATCH_TOKEN`，使用仅限 ChiakiForge 的细粒度令牌，授予 Actions 读写权限。令牌过期前请轮换。缺少令牌时使用定时检查，通知失败不影响上游发布。默认每小时第 17 分钟检查，确认两边的通知都能到达后，可将 ChiakiForge 的 Actions 变量 `CF_DAILY_FALLBACK` 设为 `true`，只保留每日 UTC 03:17 的检查。删除变量即可恢复每小时检查。定时任务可能排队，若因长期无活动暂停，可在 Actions 页重新启用。
 
 即使 Chiaki 继续使用 latest 标签，替换资产也会触发打包。相同来源文件和启动器提交跳过发布。构建会比对来源 SHA-256、Chiaki 的 SOURCE.txt 和匹配源码归档，保留原始 ZIP 与内部文件，另生成整合包、manifest.json 和 SHA256SUMS.txt。所有文件上传到草稿并校验后才切换最新正式版。来源变更或校验失败会中止发布，保留上一个可用版本。
 

@@ -53,3 +53,15 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.unpack(z, self.root / str(i), "chiaki.exe")
         self.assertFalse((self.root / "outside").exists())
+
+    def test_skip_only_a_complete_matching_release(self):
+        data = {name: dict(self.asset, name=name + ".zip") for name in ("chiaki", "source", "pad")}
+        assets = list(data.values()) + [dict(self.asset, name=name) for name in (r.BUNDLE, "SHA256SUMS.txt")]
+        published = {"body": "<!-- build:" + r.key(data) + " -->", "assets": assets}
+        self.assertTrue(r.current(data, published))
+        self.assertFalse(r.current(data, None))
+        self.assertFalse(r.current(dict(data, pad_tag="v6.1.5"), published))
+        for i in range(len(assets)):
+            self.assertFalse(r.current(data, dict(published, assets=assets[:i] + assets[i+1:])))
+        wrong = [dict(assets[0], digest="sha256:" + "a"*64)] + assets[1:]
+        self.assertFalse(r.current(data, dict(published, assets=wrong)))
