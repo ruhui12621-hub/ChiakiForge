@@ -152,6 +152,32 @@ def controller_source(source):
     return archive
 
 
+API_FILES = ("video.py", "video_mcp.py", "video.cmd", "menu.py", "start.py", "mcp.example.json", "forge-frame.c")
+PLUGIN = "video-plugins/forge-frame/forge-frame.dll"
+
+
+def compile_video(runtime, target):
+    compiler = os.environ.get("CF_CC", "gcc")
+    env = os.environ.copy()
+    env.pop("GH_TOKEN", None)
+    if os.path.isabs(compiler):
+        env["PATH"] = str(Path(compiler).parent) + os.pathsep + env["PATH"]
+    subprocess.run([compiler, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-shared", "-static-libgcc", "api/forge-frame.c", str(runtime),
+                    "-ladvapi32", "-o", str(target)], env=env, check=True)
+
+
+def install_api(base, runtime):
+    for name in API_FILES:
+        shutil.copyfile(Path("api") / name, base / name)
+    shutil.copyfile("BACKGROUND.md", base / "BACKGROUND.md")
+    (base / PLUGIN).parent.mkdir(parents=True, exist_ok=True)
+    compile_video(runtime, base / PLUGIN)
+    if (base / PLUGIN).read_bytes()[:2] != b"MZ":
+        raise ValueError("Invalid video plugin")
+    return {name: sha(base / name) for name in (*API_FILES, PLUGIN)}
+
+
 def build(data):
     base = OUT / "ChiakiForge"
     base.mkdir()
@@ -172,7 +198,8 @@ def build(data):
         if not (chi.parent / name).is_file():
             raise ValueError("Missing " + name)
     shutil.copyfile("README.md", base / "README.md")
-    manifest = {**data, "format": "ChiakiForge/1", "executables": {"Chiaki": sha(chi), "Obs": sha(obs)}}
+    api_hashes = install_api(base, obs.parent / "obs.dll")
+    manifest = {**data, "background_api": api_hashes, "format": "ChiakiForge/1", "executables": {"Chiaki": sha(chi), "Obs": sha(obs)}}
     (base / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     bundle = OUT / BUNDLE
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
@@ -182,6 +209,11 @@ def build(data):
             if path.is_file():
                 z.write(path, path.relative_to(OUT))
     with zipfile.ZipFile(bundle) as z:
+        for name, digest in api_hashes.items():
+            if hashlib.sha256(z.read("ChiakiForge/" + name)).hexdigest() != digest:
+                raise ValueError("Background API package mismatch")
+        if any(n.lower().endswith((".endpoint", "menupad.exe", "menucheck.exe")) for n in z.namelist()):
+            raise ValueError("Unexpected local runtime file")
         if z.testzip():
             raise ValueError("Bundle CRC failure")
     return manifest
@@ -239,6 +271,8 @@ def main():
     notes.write_text(f"""[下载完整整合包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
 
 完整解压到新目录后双击 `Start-ChiakiForge.bat`。请将它和 `ChiakiForge` 文件夹放在一起。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成主机配对。支持 Xbox 和 DualSense 热插拔，同时连接时优先 DualSense。请先退出旧版虚拟手柄程序。
+
+本版新增后台手柄 API、采集卡按需取帧和只读 MCP。无需键盘映射或前台控制面板。使用前请阅读 [后台接口说明](https://github.com/{DEST}/blob/{data["packaging_commit"]}/BACKGROUND.md)。同一用户下运行的软件也能访问接口，可在 Chiaki 托盘关闭手柄接口。
 
 连接主机后，在 OBS 单画面全屏投影中移动鼠标显示控制栏。左键拖动画面模拟触控板，PS 支持短按和长按。窗口投影和多画面投影不启用此功能。若已有旧版 OBS 或 Chiaki 正在运行，请先退出再启动整合包。
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "chiakiforge-video": {
+      "command": "python",
+      "args": ["-B", "D:/ChiakiForge-Windows-x64/ChiakiForge/video_mcp.py"]
+    }
+  }
+}

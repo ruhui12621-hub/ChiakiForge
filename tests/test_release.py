@@ -129,12 +129,17 @@ class ReleaseTests(unittest.TestCase):
         data = dict(packaging_commit="a", chiaki_commit=commit, chiaki={}, obs={}, source=source)
         with patch.object(r, "OUT", self.root), patch.object(r, "download", side_effect=[chi, obs]), \
                 patch.object(r, "api", return_value=dict(assets=[source])):
-            manifest = r.build(data)
+            with patch.object(r, "compile_video", side_effect=lambda src, target: target.write_bytes(b"MZtest")):
+                manifest = r.build(data)
         with ZipFile(self.root / r.BUNDLE) as z:
             self.assertEqual({n.split("/")[0] for n in z.namelist()}, {"Start-ChiakiForge.bat", "ChiakiForge"})
             self.assertEqual(z.read("Start-ChiakiForge.bat").decode("ascii").splitlines(),
                              Path("Start-ChiakiForge.bat").read_text(encoding="ascii").splitlines())
             self.assertEqual(json.loads(z.read("ChiakiForge/manifest.json")), manifest)
+            self.assertIn(b"OBS_PLUGINS_PATH", z.read("Start-ChiakiForge.bat"))
+            for asset in (*r.API_FILES, r.PLUGIN):
+                self.assertEqual(r.hashlib.sha256(z.read("ChiakiForge/" + asset)).hexdigest(),
+                                 manifest["background_api"][asset])
             self.assertEqual(manifest["format"], "ChiakiForge/1")
             self.assertEqual(manifest["executables"], {
                 "Obs": r.hashlib.sha256(b"obs").hexdigest(),

@@ -2,7 +2,7 @@
 
 [下载 Windows x64 整合包](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest/download/ChiakiForge-Windows-x64.zip) · [查看版本与校验值](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest) · [同步状态](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)
 
-**完整解压，双击 `Start-ChiakiForge.bat`。** 它只负责在正确的工作目录打开 OBS，随后退出。OBS 读取清单，校验并启动托盘版 Chiaki，自动连接上次使用的 PS5。
+**完整解压，双击 `Start-ChiakiForge.bat`。** 启动器只为本次 OBS 进程指定取帧插件目录，随后退出。OBS 读取清单，校验并启动托盘版 Chiaki，自动连接上次使用的 PS5。
 
 ```text
 Start-ChiakiForge.bat
@@ -14,6 +14,14 @@ ChiakiForge/
 ```
 
 移动时请把这两项放在一起。要从桌面启动，可以给批处理文件创建快捷方式。
+
+## 后台 API
+
+[接口说明与示例](BACKGROUND.md) · [接口源码](https://github.com/ruhui12621-hub/ChiakiForge/tree/main/api)
+
+整合版支持在后台发送 PS5 菜单按键并读取采集卡画面。无需映射键盘或切换窗口。默认读取 UGREEN 95348，其他设备请先按说明配置。Python 3.9+ 仅供调用接口使用，正常启动无需安装 Python。
+
+手柄接口默认随整合包开启，当前用户的其他本机程序也可能调用。右键 Chiaki 托盘图标，取消勾选 **AI Menu API** 即可停止接收菜单指令。视频 MCP 只提供读取能力。
 
 ## 第一次使用
 
@@ -67,8 +75,8 @@ OBS 和 Chiaki 发布成功后可请求 [ChiakiForge 同步](https://github.com/
 
 1. Linux 任务比对两个发行版的提交、附件编号、SHA-256 和打包脚本提交。没有变化且附件完整时跳过 Windows 任务。
 2. 只读 Windows 任务检出发行标签对应的 OBS 和 Chiaki 源码，检查批处理入口、OBS 工作目录和 Chiaki 启动参数，再用模拟投影窗口测试实际的 Qt 控制栏、命名管道、全屏切换、按键、滑动和断线释放。该测试不需要 PS5，也不代替真实设备验证。
-3. 独立的发布任务核对测试时记录的版本，校验两个程序 ZIP、Chiaki 源码、程序路径和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
+3. 独立的发布任务从源码编译取帧插件，核对测试时记录的版本，校验两个程序 ZIP、Chiaki 源码、程序路径和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
 
 ## 组件与许可
 
-打包脚本许可见 LICENSE。Chiaki-ng 采用 GNU AGPL v3 及 OpenSSL 附加许可，详见原包的 COPYING、MODIFICATIONS.txt 和 THIRD-PARTY-NOTICES.txt。对应源码为同一发布页的 chiaki-ng-Windows-Source.zip。OBS Studio 的源码与许可见[对应发行版](https://github.com/ruhui12621-hub/obs-studio/releases)。上游二进制文件未经修改。
+打包脚本许可见 LICENSE。取帧插件 forge-frame.c 使用 GPL v2 或更新版本，源文件随包提供。Chiaki-ng 采用 GNU AGPL v3 及 OpenSSL 附加许可，详见原包的 COPYING、MODIFICATIONS.txt 和 THIRD-PARTY-NOTICES.txt。对应源码为同一发布页的 chiaki-ng-Windows-Source.zip。OBS Studio 的源码与许可见[对应发行版](https://github.com/ruhui12621-hub/obs-studio/releases)。上游二进制文件未经修改。

@@ -73,6 +73,14 @@ jobs:
           gcc -Ichi/lib/include -c chi/lib/src/controller.c -o controller.o
           g++ -std=c++17 -Ichi/lib/include -Ichi/gui/include tests/projector.cpp controller.o $(pkg-config --cflags --libs Qt6Network Qt6Widgets Qt6Test) -o projector-test.exe
           ./projector-test.exe
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Exercise the background API with no GUI or PS5
+        shell: msys2 {0}
+        run: |
+          g++ -std=c++17 -D_WIN32_WINNT=0x0A00 -Ichi/lib/include -Ichi/gui/include tests/menu-server.cpp $(pkg-config --cflags --libs Qt6Core Qt6Network) -o mock.exe
+          "$(cygpath -u "$pythonLocation")/python.exe" tests/menu-client.py
       - name: Test direct OBS launch, bundle checksum, controller arguments and working directory
         shell: msys2 {0}
         run: |
@@ -93,6 +101,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ucrt64
+          pacboy: gcc:p
+      - name: Locate the x64 compiler
+        shell: msys2 {0}
+        run: echo "CF_CC=$(cygpath -m /ucrt64/bin/gcc.exe)" >> "$GITHUB_ENV"
       - name: Test asset selection, integrity and extraction
         run: python -m unittest discover -s tests -v
       - name: Compare releases, package and verify before publishing

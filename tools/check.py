@@ -3,12 +3,20 @@ import os
 from release import DEST, current, api, key, snapshot, supports_owner
 
 
+def supports_menu(data):
+    import base64
+    from release import CHI
+    tray = api(CHI, "contents/gui/include/controllertray.h?ref=" + data["chiaki_commit"])
+    code = base64.b64decode(tray["content"])
+    return b'#include "menuapi.h"' in code and b'menuApi.start(' in code
+
+
 def main():
     data = snapshot()
     releases = api(DEST, "releases?per_page=20")
     latest = next((r for r in releases if not r["draft"] and not r["prerelease"]), None)
     needed = not current(data, latest)
-    if needed and not supports_owner(data):
+    if needed and not (supports_owner(data) and supports_menu(data)):
         print("Waiting for matching OBS and Chiaki controller releases")
         if os.getenv("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
