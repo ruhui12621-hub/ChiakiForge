@@ -80,7 +80,12 @@ jobs:
         shell: msys2 {0}
         run: |
           g++ -std=c++17 -D_WIN32_WINNT=0x0A00 -Ichi/lib/include -Ichi/gui/include tests/menu-server.cpp $(pkg-config --cflags --libs Qt6Core Qt6Network) -o mock.exe
-          "$(cygpath -u "$pythonLocation")/python.exe" tests/menu-client.py
+          echo "CF_QT_BIN=$(cygpath -m /ucrt64/bin)" >> "$GITHUB_ENV"
+      - name: Verify named pipe requests with Windows Python
+        shell: pwsh
+        run: |
+          $env:Path = "$env:CF_QT_BIN;$env:Path"
+          & "$env:pythonLocation\python.exe" tests/menu-client.py
       - name: Test direct OBS launch, bundle checksum, controller arguments and working directory
         shell: msys2 {0}
         run: |
