@@ -73,7 +73,7 @@ jobs:
           gcc -Ichi/lib/include -c chi/lib/src/controller.c -o controller.o
           g++ -std=c++17 -Ichi/lib/include -Ichi/gui/include tests/projector.cpp controller.o $(pkg-config --cflags --libs Qt6Network Qt6Widgets Qt6Test) -o projector-test.exe
           ./projector-test.exe
-      - name: Test OBS launch arguments, working directory and unrestricted controller discovery
+      - name: Test direct OBS launch, bundle checksum, controller arguments and working directory
         shell: msys2 {0}
         run: |
           g++ -std=c++17 -Iobs/frontend/widgets tests/obs-controller.cpp $(pkg-config --cflags --libs Qt6Core) -o obs64.exe

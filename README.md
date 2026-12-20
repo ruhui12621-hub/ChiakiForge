@@ -2,13 +2,13 @@
 
 [下载 Windows x64 整合包](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest/download/ChiakiForge-Windows-x64.zip) · [查看版本与校验值](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest) · [同步状态](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)
 
-启动器校验 OBS 与 Chiaki 后打开 OBS。OBS 加载完成后启动托盘版 Chiaki，自动连接上次使用的 PS5。整合包只包含启动器、OBS 和 Chiaki 及其依赖与说明。
+**直接运行 `ChiakiForge/OBS/bin/64bit/obs64.exe`。** OBS 加载后读取整合包根目录的 `manifest.json`，校验并启动托盘版 Chiaki，自动连接上次使用的 PS5。可以为 obs64.exe 创建桌面快捷方式。
 
 ## 第一次使用
 
-1. 在 Windows 10 / 11 x64 上解压到新的可写目录。升级前退出旧版 OBS、Chiaki 和虚拟手柄映射程序。保留解压后的目录结构。启动器使用系统 .NET Framework 4.8。
-2. 双击 **ChiakiForge.exe**，也可以直接启动包内 OBS。无需预先连接手柄、安装虚拟手柄驱动或配置映射。若其他版本的 OBS 已运行，请先退出。
-3. OBS 沿用当前用户的配置。首次使用请在场景添加采集卡的视频和音频源。启动器不会自动录制或直播。
+1. 在 Windows 10 / 11 x64 上解压到新的可写目录。升级前退出旧版 OBS、Chiaki 和虚拟手柄映射程序。保留解压后的目录结构。请勿覆盖旧版或单独移动程序文件。
+2. 启动包内的 **obs64.exe**。无需预先连接手柄、安装虚拟手柄驱动或配置映射。若其他版本的 OBS 已运行，请先退出。
+3. OBS 沿用当前用户的配置。首次使用请在场景添加采集卡的视频和音频源。
 4. 首次使用请点击托盘里的 Chiaki 图标，配对并连接 PS5。只注册一台时自动选择，多台时先手动连接一次。OBS 启动的 Chiaki 只在本次运行中禁用游戏音视频，保留触觉反馈。
 
 ## 手柄切换与独立启动
@@ -34,8 +34,8 @@
 
 ## 排查
 
-- 运行 `ChiakiForge.exe --check` 只校验两个程序的 SHA-256。不要混合不同版本文件。
-- 若 Xbox 不可见，检查旧版 HidHide 是否还在隐藏实体手柄。退出旧映射程序，避免残留的虚拟 DualSense 被优先选中。启动器不会修改系统驱动或解除隐藏。
+- 若只打开 OBS，请核对目录结构和清单是否完整。在 PowerShell 运行 `Get-FileHash .\ChiakiForge-Windows-x64.zip`，与发布页 SHA256SUMS.txt 比较。不要混合不同版本文件。
+- 若 Xbox 不可见，检查旧版 HidHide 是否还在隐藏实体手柄。退出旧映射程序，避免残留的虚拟 DualSense 被优先选中。
 
 ## 同步与打包
 
@@ -54,14 +54,10 @@ OBS 和 Chiaki 发布成功后可请求 [ChiakiForge 同步](https://github.com/
 
 ### 发布前验证
 
-1. Linux 任务比对两个发行版的提交、附件编号、SHA-256 和启动器提交。没有变化且附件完整时跳过 Windows 任务。
+1. Linux 任务比对两个发行版的提交、附件编号、SHA-256 和打包脚本提交。没有变化且附件完整时跳过 Windows 任务。
 2. 只读 Windows 任务检出发行标签对应的 OBS 和 Chiaki 源码，用模拟投影窗口测试实际的 Qt 控制栏、命名管道、全屏切换、按键、滑动和断线释放。该测试不需要 PS5，也不代替真实设备验证。
-3. 独立的发布任务核对测试时记录的版本，校验两个程序 ZIP、Chiaki 源码、启动器和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
-
-### 备用流程
-
-[Emergency OBS build](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/emergency-obs.yml) 仅供 OBS 自身构建不可用时手动运行。选择 main 并输入 obs-studio 的完整 40 位提交号。工作流先验证提交，再生成 Windows 构建附件，不修改正式版。正常同步仍从 OBS 正式发行版取包。投影联调已纳入 [main 的同步流程](.github/workflows/sync.yml)。
+3. 独立的发布任务核对测试时记录的版本，校验两个程序 ZIP、Chiaki 源码、程序路径和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
 
 ## 组件与许可
 
-启动器源码许可见 LICENSE。Chiaki-ng 采用 GNU AGPL v3 及 OpenSSL 附加许可，详见原包的 COPYING、MODIFICATIONS.txt 和 THIRD-PARTY-NOTICES.txt。对应源码为同一发布页的 chiaki-ng-Windows-Source.zip。OBS Studio 的源码与许可见[对应发行版](https://github.com/ruhui12621-hub/obs-studio/releases)。上游二进制文件未经修改。
+打包脚本许可见 LICENSE。Chiaki-ng 采用 GNU AGPL v3 及 OpenSSL 附加许可，详见原包的 COPYING、MODIFICATIONS.txt 和 THIRD-PARTY-NOTICES.txt。对应源码为同一发布页的 chiaki-ng-Windows-Source.zip。OBS Studio 的源码与许可见[对应发行版](https://github.com/ruhui12621-hub/obs-studio/releases)。上游二进制文件未经修改。

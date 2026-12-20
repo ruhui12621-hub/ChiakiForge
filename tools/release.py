@@ -54,7 +54,7 @@ def snapshot():
     if not re.fullmatch(r"[0-9A-Za-z._-]+", obs["tag_name"]):
         raise ValueError("Unexpected OBS version")
     return {
-        "launcher": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        "packaging_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "chiaki_tag": chi["tag_name"],
         "obs_tag": obs["tag_name"],
         "obs_commit": tag_commit(OBS, obs["tag_name"]),
@@ -75,11 +75,12 @@ def supports_owner(data):
         (CHI, "gui/src/qmlbackend.cpp", data["chiaki_commit"], b"QmlBackend::startObsConnection"),
     ):
         blob = api(repo, f"contents/{path}?ref={commit}")
-        if marker not in base64.b64decode(blob["content"]):
+        content = base64.b64decode(blob["content"])
+        if marker not in content or (repo == CHI and b"CHIAKI_XBOX_DIRECT" in content):
             return False
     bridge = api(OBS, "contents/frontend/widgets/ChiakiController.hpp?ref=" + data["obs_commit"])
     code = base64.b64decode(bridge["content"])
-    if b"--parent-pid" not in code or b"SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT" in code:
+    if b"--parent-pid" not in code or b"ChiakiForge/1" not in code:
         return False
     manager = api(CHI, "contents/gui/src/controllermanager.cpp?ref=" + data["chiaki_commit"])
     return b"ControllerChoice::classify" in base64.b64decode(manager["content"])
@@ -153,6 +154,8 @@ def build(data):
     base.mkdir()
     chi = unpack(download(data["chiaki"], CHI), base / "Chiaki", "chiaki.exe")
     obs = unpack(download(data["obs"], OBS), base / "OBS", "obs64.exe")
+    if obs != base / "OBS/bin/64bit/obs64.exe" or chi != base / "Chiaki/chiaki-ng-Win/chiaki.exe":
+        raise ValueError("Unexpected OBS or Chiaki executable layout")
     if not (obs.parent / "obs.dll").is_file():
         raise ValueError("Missing OBS runtime")
     source = (chi.parent / "SOURCE.txt").read_text(encoding="utf-8-sig")
@@ -166,17 +169,7 @@ def build(data):
         if not (chi.parent / name).is_file():
             raise ValueError("Missing " + name)
     shutil.copyfile("README.md", base / "README.md")
-    shutil.copyfile("LICENSE", base / "Launcher-LICENSE.txt")
-    hashes = {"Chiaki": sha(chi), "Obs": sha(obs)}
-    pins = OUT / "Pins.cs"
-    pins.write_text("static class Pins {\n" + "".join(
-        f'public const string {name} = "{h}";\n' for name, h in hashes.items()) + "}\n")
-    launcher = base / "ChiakiForge.exe"
-    csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    subprocess.run([csc, "/nologo", "/platform:x64", "/optimize+", "/codepage:65001",
-                    "/out:" + str(launcher), Path("src/Launcher.cs"), pins], check=True)
-    subprocess.run([launcher, "--check"], check=True)
-    manifest = {**data, "executables": {**hashes, "Launcher": sha(launcher)}}
+    manifest = {**data, "format": "ChiakiForge/1", "executables": {"Chiaki": sha(chi), "Obs": sha(obs)}}
     (base / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     bundle = OUT / BUNDLE
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
@@ -238,27 +231,27 @@ def main():
     tag = "build-" + run
     commit = manifest["chiaki_commit"]
     notes = OUT / "notes.md"
-    notes.write_text(f"""[下载完整启动包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
+    notes.write_text(f"""[下载完整整合包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
 
-完整解压后运行 ChiakiForge.exe，打开 OBS。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成主机配对。支持 Xbox 和 DualSense 热插拔，同时连接时优先 DualSense。请先退出旧版虚拟手柄程序。
+完整解压到新目录后直接运行 `ChiakiForge/OBS/bin/64bit/obs64.exe`。请保留根目录的 manifest.json 和两个程序目录。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成主机配对。支持 Xbox 和 DualSense 热插拔，同时连接时优先 DualSense。请先退出旧版虚拟手柄程序。
 
 连接主机后，在 OBS 单画面全屏投影中移动鼠标显示控制栏。左键拖动画面模拟触控板，PS 支持短按和长按。窗口投影和多画面投影不启用此功能。若已有旧版 OBS 或 Chiaki 正在运行，请先退出再启动整合包。
 
 - [OBS Studio {data["obs_tag"]}](https://github.com/{OBS}/releases/tag/{data["obs_tag"]}) · [源码](https://github.com/{OBS}/tree/{data["obs_commit"]}) · GPL v2 or later
 - [chiaki-ng-controller {commit[:8]}](https://github.com/{CHI}/tree/{commit}) · AGPL v3 with OpenSSL permission · [Matching source](https://github.com/{DEST}/releases/download/{tag}/{source.name})
 
-原始 ZIP 未改动。各组件独立授权，详见包内许可文件。请勿将 GitHub 自动生成的源码包当作启动包。
+原始 ZIP 未改动。各组件独立授权，详见包内许可文件。请勿将 GitHub 自动生成的源码包当作整合包。
 
 {marker}""", encoding="utf-8")
     if snapshot() != data:
         raise ValueError("Upstream changed during packaging")
-    gh("create", tag, "--draft", "--target", data["launcher"], "--title",
+    gh("create", tag, "--draft", "--target", data["packaging_commit"], "--title",
        f"ChiakiForge · Chiaki Controller {commit[:8]} + OBS {data['obs_tag']}", "--notes-file", str(notes))
     gh("upload", tag, *map(str, files))
     release = next(r for r in api(DEST, "releases?per_page=20") if r["tag_name"] == tag)
     if {a["name"]: a["digest"] for a in release["assets"]} != {p.name: "sha256:" + sha(p) for p in files}:
         raise ValueError("Uploaded files do not match local checksums")
-    if api(DEST, "commits/main")["sha"] != data["launcher"] or snapshot() != data:
+    if api(DEST, "commits/main")["sha"] != data["packaging_commit"] or snapshot() != data:
         raise ValueError("Newer build available, leaving this release unpublished")
     gh("edit", tag, "--draft=false", "--latest")
 

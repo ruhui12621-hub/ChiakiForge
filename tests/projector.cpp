@@ -62,5 +62,11 @@ int main(int argc, char **argv)
     delete receiver;
     QTest::qWait(350);
     REQUIRE(!view.hasMouseTracking() && !bar->isVisible());
+    receiver = new ProjectorInput(nullptr, state, 1919, 1079, []{});
+    QTest::qWait(1800);
+    REQUIRE(view.hasMouseTracking());
+    mouse(QEvent::MouseMove, center, false);
+    REQUIRE(bar->isVisible());
+    delete receiver;
     qInfo("PASS: windowed bypass, controls, hold, drag, inactivity, teardown, reconnect");
 }

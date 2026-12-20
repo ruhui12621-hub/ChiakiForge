@@ -22,7 +22,7 @@ class ReleaseTests(unittest.TestCase):
         for obs, chi, expected in [(b"", b"", False), (b"StartChiakiController();", b"", False),
                                    (b"", b'"parent-pid"', False), (b"StartChiakiController();", b'"parent-pid"', True)]:
             for retries in (b"", b"QmlBackend::startObsConnection"):
-                with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi, retries, b"--parent-pid", b"ControllerChoice::classify")]):
+                with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi, retries, b"--parent-pid ChiakiForge/1", b"ControllerChoice::classify")]):
                     self.assertEqual(r.supports_owner(data), expected and bool(retries))
 
     def test_reused_latest_tag(self):
@@ -87,10 +87,46 @@ class ReleaseTests(unittest.TestCase):
     def test_incomplete_controller_rollout(self):
         import base64
         for bridge, manager in [(b"--parent-pid SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", b"ControllerChoice::classify"),
-                                (b"--parent-pid", b"")]:
+                                (b"--parent-pid", b"ControllerChoice::classify"),
+                                (b"--parent-pid ChiakiForge/1", b"")]:
             files = [b"StartChiakiController();", b'"parent-pid"', b"QmlBackend::startObsConnection", bridge, manager]
             with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in files]):
                 self.assertFalse(r.supports_owner(dict(obs_commit="abc", chiaki_commit="def")))
+
+    def test_bundle_layout_and_integrity(self):
+        import json
+        commit = "b" * 40
+        name = f"chiaki-ng-windows-source-{commit}-123-1.zip"
+        chi = self.root / "chi.zip"
+        obs = self.root / "obs.zip"
+        with ZipFile(chi, "w") as z:
+            z.writestr("chiaki-ng-Win/chiaki.exe", b"controller")
+            z.writestr("chiaki-ng-Win/SOURCE.txt", f"Commit: https://github.com/{r.CHI}/tree/{commit}\nSource archive: {name}\n")
+            for notice in ("COPYING", "THIRD-PARTY-NOTICES.txt", "MODIFICATIONS.txt"):
+                z.writestr("chiaki-ng-Win/" + notice, "notice")
+        with ZipFile(obs, "w") as z:
+            z.writestr("bin/64bit/obs64.exe", b"obs")
+            z.writestr("bin/64bit/obs.dll", b"runtime")
+        source = dict(self.asset, name=name)
+        data = dict(packaging_commit="a", chiaki_commit=commit, chiaki={}, obs={}, source=source)
+        with patch.object(r, "OUT", self.root), patch.object(r, "download", side_effect=[chi, obs]), \
+                patch.object(r, "api", return_value=dict(assets=[source])):
+            manifest = r.build(data)
+        with ZipFile(self.root / r.BUNDLE) as z:
+            self.assertEqual(json.loads(z.read("ChiakiForge/manifest.json")), manifest)
+            self.assertEqual(manifest["format"], "ChiakiForge/1")
+            self.assertEqual(manifest["executables"], {
+                "Obs": r.hashlib.sha256(b"obs").hexdigest(),
+                "Chiaki": r.hashlib.sha256(b"controller").hexdigest()})
+            self.assertEqual(sorted(x for x in z.namelist() if x.endswith(".exe")),
+                             ["ChiakiForge/Chiaki/chiaki-ng-Win/chiaki.exe", "ChiakiForge/OBS/bin/64bit/obs64.exe"])
+
+    def test_wrong_layout(self):
+        data = dict(chiaki={}, obs={})
+        with patch.object(r, "OUT", self.root), patch.object(r, "download"), \
+                patch.object(r, "unpack", side_effect=[Path("chiaki.exe"), Path("obs64.exe")]):
+            with self.assertRaisesRegex(ValueError, "layout"):
+                r.build(data)
 
     def test_obs_release(self):
         obs = dict(self.asset, name="OBS-Studio-Windows-x64.zip")
@@ -111,7 +147,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(data["chiaki_commit"], "b" * 40)
 
     def test_release_must_match_compatibility_check(self):
-        data = dict(launcher="a", chiaki_commit="b", obs_commit="c", obs=self.asset)
+        data = dict(packaging_commit="a", chiaki_commit="b", obs_commit="c", obs=self.asset)
         r.require_tested(data, r.key(data))
         with self.assertRaises(ValueError):
             r.require_tested(data, None)
