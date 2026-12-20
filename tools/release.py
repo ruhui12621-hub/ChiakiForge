@@ -73,7 +73,9 @@ def supports_owner(data):
     for repo, path, commit, marker in (
         (OBS, "frontend/widgets/OBSBasic.cpp", data["obs_commit"], b"StartChiakiController();"),
         (CHI, "gui/src/main.cpp", data["chiaki_commit"], b'"parent-pid"'),
-        (CHI, "gui/src/qmlbackend.cpp", data["chiaki_commit"], b"QmlBackend::startObsConnection"),
+        # Verify the tray actually starts the managed connection, independent
+        # of which class implements it or whether a window exists.
+        (CHI, "gui/include/controllertray.h", data["chiaki_commit"], b".startObsConnection();"),
     ):
         blob = api(repo, f"contents/{path}?ref={commit}")
         content = base64.b64decode(blob["content"])

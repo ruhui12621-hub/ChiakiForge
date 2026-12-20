@@ -21,9 +21,27 @@ class ReleaseTests(unittest.TestCase):
         data = dict(obs_commit="abc", chiaki_commit="def")
         for obs, chi, expected in [(b"", b"", False), (b"StartChiakiController();", b"", False),
                                    (b"", b'"parent-pid"', False), (b"StartChiakiController();", b'"parent-pid"', True)]:
-            for retries in (b"", b"QmlBackend::startObsConnection"):
-                with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi, retries, b"--parent-pid ChiakiForge/1", b"ControllerChoice::classify")]):
-                    self.assertEqual(r.supports_owner(data), expected and bool(retries))
+            for tray in (b"", b"engine.startObsConnection();", b"backend.startObsConnection();"):
+                with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in (obs, chi, tray, b"--parent-pid ChiakiForge/1", b"ControllerChoice::classify")]):
+                    self.assertEqual(r.supports_owner(data), expected and bool(tray))
+
+    def test_tray_source_at_release_commit(self):
+        import base64
+        files = {
+            (r.OBS, "contents/frontend/widgets/OBSBasic.cpp?ref=abc"): b"StartChiakiController();",
+            (r.CHI, "contents/gui/src/main.cpp?ref=def"): b'"parent-pid"',
+            (r.CHI, "contents/gui/include/controllertray.h?ref=def"): b"engine.startObsConnection();",
+            (r.OBS, "contents/frontend/widgets/ChiakiController.hpp?ref=abc"): b"--parent-pid ChiakiForge/1",
+            (r.CHI, "contents/gui/src/controllermanager.cpp?ref=def"): b"ControllerChoice::classify",
+        }
+        def api(repo, path):
+            return dict(content=base64.b64encode(files[repo, path]))
+
+        with patch.object(r, "api", side_effect=api):
+            data = dict(obs_commit="abc", chiaki_commit="def")
+            self.assertTrue(r.supports_owner(data))
+            files[r.CHI, "contents/gui/include/controllertray.h?ref=def"] = b"void startObsConnection();"
+            self.assertFalse(r.supports_owner(data))
 
     def test_reused_latest_tag(self):
         a = {"chiaki": self.asset, "chiaki_tag": "latest"}
@@ -89,7 +107,7 @@ class ReleaseTests(unittest.TestCase):
         for bridge, manager in [(b"--parent-pid SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", b"ControllerChoice::classify"),
                                 (b"--parent-pid", b"ControllerChoice::classify"),
                                 (b"--parent-pid ChiakiForge/1", b"")]:
-            files = [b"StartChiakiController();", b'"parent-pid"', b"QmlBackend::startObsConnection", bridge, manager]
+            files = [b"StartChiakiController();", b'"parent-pid"', b"engine.startObsConnection();", bridge, manager]
             with patch.object(r, "api", side_effect=[dict(content=base64.b64encode(s)) for s in files]):
                 self.assertFalse(r.supports_owner(dict(obs_commit="abc", chiaki_commit="def")))
 
