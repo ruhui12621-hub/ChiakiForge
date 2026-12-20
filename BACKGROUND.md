@@ -27,6 +27,28 @@ python menu.py stop
 - stop 取消接口输入，不会释放实体手柄的按键。客户端断开或会话结束会取消未完成的请求。OK 仅表示本机指令完成，BUSY 表示已有请求，OFFLINE 表示主机未就绪。
 - 整合包模式下默认启用。托盘菜单 AI Menu API 可关闭。接口只用 Windows 本机命名管道，当前用户和登录会话内的其他软件也可能调用。请勿分享运行时的 menu.endpoint。
 
+## 赛车输入
+
+使用同一版本整合包内的 Chiaki 和 menu.py。旧接收端会拒绝 drive 命令。先确认游戏在可驾驶状态，检查游戏的按键映射。以下代码会实际发送约一秒的轻油门和少量右转。
+
+~~~python
+import time
+from menu import Driver
+
+with Driver() as pad:
+    for _ in range(30):
+        pad.update(steer=3000, throttle=60, brake=0)
+        time.sleep(1 / 30)
+    pad.update()
+~~~
+
+- 每次更新完整指定左摇杆横轴（-32768 至 32767，负值向左）、R2 油门和 L2 刹车（各 0 至 255）。未指定的轴归零。实体手柄输入仍参与合并。
+- lease_ms 默认 200，可选 50 至 500 毫秒。超时、关闭连接或执行 python menu.py stop 均释放接口输入。超时后重新打开 Driver。其他客户端同时操作会收到 BUSY。
+- 退出 Driver 后可用 python menu.py options 按一次选项键。游戏是否暂停取决于当前模式。切勿在界面状态不明时发送按键。
+- 管道协议为 ASCII 行，每条 drive steer throttle brake lease_ms 必须等到 OK 回复后再发下一条。接口沿用托盘 AI Menu API 开关。开启时，同一用户会话中的其他程序也能操作车辆。
+- 该接口只负责传递输入。识别赛道和决定何时转弯需要另外实现。
+
+
 ## 视频与只读 MCP
 
 默认仅在 OBS 当前场景中查找型号为 UGREEN 95348 的活动 DirectShow 设备。若使用其他采集卡，启动之前在同一终端设置下列变量，替换为 OBS 设备下拉列表中的型号。它不是场景中自定义的源名称。

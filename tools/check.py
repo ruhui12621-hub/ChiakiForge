@@ -8,7 +8,7 @@ def supports_menu(data):
     from release import CHI
     tray = api(CHI, "contents/gui/include/controllertray.h?ref=" + data["chiaki_commit"])
     code = base64.b64decode(tray["content"])
-    return b'#include "menuapi.h"' in code and b'menuApi.start(' in code
+    return b'#include "menuapi.h"' in code and b'menuApi.start(' in code and b'SetMenuState(' in code
 
 
 def main():

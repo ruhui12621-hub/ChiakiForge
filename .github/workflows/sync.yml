@@ -79,7 +79,7 @@ jobs:
       - name: Exercise the background API with no GUI or PS5
         shell: msys2 {0}
         run: |
-          g++ -std=c++17 -D_WIN32_WINNT=0x0A00 -Ichi/lib/include -Ichi/gui/include tests/menu-server.cpp $(pkg-config --cflags --libs Qt6Core Qt6Network) -o mock.exe
+          g++ -std=c++17 -D_WIN32_WINNT=0x0A00 -Ichi/lib/include -Ichi/gui/include tests/menu-server.cpp controller.o $(pkg-config --cflags --libs Qt6Core Qt6Network) -o mock.exe
           echo "CF_QT_BIN=$(cygpath -m /ucrt64/bin)" >> "$GITHUB_ENV"
       - name: Verify named pipe requests with Windows Python
         shell: pwsh
