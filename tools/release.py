@@ -16,6 +16,7 @@ DEST = OWNER + "/ChiakiForge"
 CHI = OWNER + "/chiaki-ng-controller"
 OBS = OWNER + "/obs-studio"
 OUT = Path("dist")
+ENTRY = "Start-ChiakiForge.bat"
 BUNDLE = "ChiakiForge-Windows-x64.zip"
 
 
@@ -173,6 +174,8 @@ def build(data):
     (base / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     bundle = OUT / BUNDLE
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        # Write exactly one entry beside the existing, self-contained program tree.
+        z.writestr(ENTRY, Path(ENTRY).read_text(encoding="ascii").replace("\n", "\r\n"))
         for path in sorted(base.rglob("*")):
             if path.is_file():
                 z.write(path, path.relative_to(OUT))
@@ -233,7 +236,7 @@ def main():
     notes = OUT / "notes.md"
     notes.write_text(f"""[下载完整整合包 / Download bundle](https://github.com/{DEST}/releases/download/{tag}/{BUNDLE})
 
-完整解压到新目录后直接运行 `ChiakiForge/OBS/bin/64bit/obs64.exe`。请保留根目录的 manifest.json 和两个程序目录。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成主机配对。支持 Xbox 和 DualSense 热插拔，同时连接时优先 DualSense。请先退出旧版虚拟手柄程序。
+完整解压到新目录后双击 `Start-ChiakiForge.bat`。请将它和 `ChiakiForge` 文件夹放在一起。OBS 自动启动手柄版 Chiaki，退出最后一个关联 OBS 时请求已连接的 PS5 待机并退出 Chiaki。首次使用需完成主机配对。支持 Xbox 和 DualSense 热插拔，同时连接时优先 DualSense。请先退出旧版虚拟手柄程序。
 
 连接主机后，在 OBS 单画面全屏投影中移动鼠标显示控制栏。左键拖动画面模拟触控板，PS 支持短按和长按。窗口投影和多画面投影不启用此功能。若已有旧版 OBS 或 Chiaki 正在运行，请先退出再启动整合包。
 

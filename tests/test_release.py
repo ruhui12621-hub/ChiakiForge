@@ -113,6 +113,9 @@ class ReleaseTests(unittest.TestCase):
                 patch.object(r, "api", return_value=dict(assets=[source])):
             manifest = r.build(data)
         with ZipFile(self.root / r.BUNDLE) as z:
+            self.assertEqual({n.split("/")[0] for n in z.namelist()}, {"Start-ChiakiForge.bat", "ChiakiForge"})
+            self.assertEqual(z.read("Start-ChiakiForge.bat").decode("ascii").splitlines(),
+                             Path("Start-ChiakiForge.bat").read_text(encoding="ascii").splitlines())
             self.assertEqual(json.loads(z.read("ChiakiForge/manifest.json")), manifest)
             self.assertEqual(manifest["format"], "ChiakiForge/1")
             self.assertEqual(manifest["executables"], {

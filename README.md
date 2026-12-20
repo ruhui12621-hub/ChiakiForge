@@ -2,12 +2,23 @@
 
 [下载 Windows x64 整合包](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest/download/ChiakiForge-Windows-x64.zip) · [查看版本与校验值](https://github.com/ruhui12621-hub/ChiakiForge/releases/latest) · [同步状态](https://github.com/ruhui12621-hub/ChiakiForge/actions/workflows/sync.yml)
 
-**直接运行 `ChiakiForge/OBS/bin/64bit/obs64.exe`。** OBS 加载后读取整合包根目录的 `manifest.json`，校验并启动托盘版 Chiaki，自动连接上次使用的 PS5。可以为 obs64.exe 创建桌面快捷方式。
+**完整解压，双击 `Start-ChiakiForge.bat`。** 它只负责在正确的工作目录打开 OBS，随后退出。OBS 读取清单，校验并启动托盘版 Chiaki，自动连接上次使用的 PS5。
+
+```text
+Start-ChiakiForge.bat
+ChiakiForge/
+    OBS/
+    Chiaki/
+    manifest.json
+    README.md
+```
+
+移动时请把这两项放在一起。要从桌面启动，可以给批处理文件创建快捷方式。
 
 ## 第一次使用
 
 1. 在 Windows 10 / 11 x64 上解压到新的可写目录。升级前退出旧版 OBS、Chiaki 和虚拟手柄映射程序。保留解压后的目录结构。请勿覆盖旧版或单独移动程序文件。
-2. 启动包内的 **obs64.exe**。无需预先连接手柄、安装虚拟手柄驱动或配置映射。若其他版本的 OBS 已运行，请先退出。
+2. 双击 **Start-ChiakiForge.bat**。无需预先连接手柄、安装虚拟手柄驱动或配置映射。若其他版本的 OBS 已运行，请先退出。
 3. OBS 沿用当前用户的配置。首次使用请在场景添加采集卡的视频和音频源。
 4. 首次使用请点击托盘里的 Chiaki 图标，配对并连接 PS5。只注册一台时自动选择，多台时先手动连接一次。OBS 启动的 Chiaki 只在本次运行中禁用游戏音视频，保留触觉反馈。
 
@@ -17,7 +28,7 @@
 - DualSense 和 DualSense Edge 优先使用原生反馈。高清触觉建议使用 USB，确保 Windows 中的手柄音频设备已启用。
 - 同时连接时优先 DualSense 系列。拔掉后自动切回在线的 Xbox。全部拔掉时保持 PS5 会话，可以随时接入手柄。同类手柄保持当前选择。
 - 退出最后一个关联的 OBS 约 3 秒后，Chiaki 请求已连接的 PS5 待机并退出。OBS 崩溃也会触发此行为。
-- 单独启动 `Chiaki\chiaki-ng-Win\chiaki.exe` 仍使用自动选择，但不会被之后启动的 OBS 接管。需要联动时先退出独立实例。
+- 单独启动 `ChiakiForge\Chiaki\chiaki-ng-Win\chiaki.exe` 仍使用自动选择，但不会被之后启动的 OBS 接管。需要联动时先退出独立实例。
 
 ## 全屏投影控制
 
@@ -55,7 +66,7 @@ OBS 和 Chiaki 发布成功后可请求 [ChiakiForge 同步](https://github.com/
 ### 发布前验证
 
 1. Linux 任务比对两个发行版的提交、附件编号、SHA-256 和打包脚本提交。没有变化且附件完整时跳过 Windows 任务。
-2. 只读 Windows 任务检出发行标签对应的 OBS 和 Chiaki 源码，用模拟投影窗口测试实际的 Qt 控制栏、命名管道、全屏切换、按键、滑动和断线释放。该测试不需要 PS5，也不代替真实设备验证。
+2. 只读 Windows 任务检出发行标签对应的 OBS 和 Chiaki 源码，检查批处理入口、OBS 工作目录和 Chiaki 启动参数，再用模拟投影窗口测试实际的 Qt 控制栏、命名管道、全屏切换、按键、滑动和断线释放。该测试不需要 PS5，也不代替真实设备验证。
 3. 独立的发布任务核对测试时记录的版本，校验两个程序 ZIP、Chiaki 源码、程序路径和整合包。若输入发生变化或测试失败，停止本次发布，保留上个正式版。下一次同步将重新检查。
 
 ## 组件与许可

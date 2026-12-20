@@ -20,21 +20,35 @@ int main(int argc, char **argv)
                      "|" + qgetenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT"));
         return 0;
     }
-    // Run the same launch routine from an unpacked bundle with no launcher.
-    if (qgetenv("CF_TEST_BUNDLE").isEmpty()) {
+    if (!qEnvironmentVariableIsSet("CF_TEST_BUNDLE")) {
         QTemporaryDir temp(QDir::tempPath() + "/controller test XXXXXX");
-        const auto exe = temp.filePath("OBS/bin/64bit/obs64.exe");
+        QDir root(temp.filePath("ChiakiForge"));
+        const auto exe = root.filePath("OBS/bin/64bit/obs64.exe");
+        const auto child = root.filePath("Chiaki/chiaki-ng-Win/chiaki.exe");
+        const auto entry = QStringLiteral("Start-ChiakiForge.bat");
         if (!temp.isValid() || !QDir().mkpath(QFileInfo(exe).absolutePath()) ||
-            !QFile::copy(app.applicationFilePath(), exe))
+            !QDir().mkpath(QFileInfo(child).absolutePath()) ||
+            !QFile::copy(app.applicationFilePath(), exe) || !QFile::copy(exe, child) ||
+            !QFile::copy(entry, temp.filePath(entry)) || !QFile(root.filePath("manifest.json")).open(QIODevice::WriteOnly))
             return 3;
-        qputenv("CF_TEST_BUNDLE", temp.path().toUtf8());
-        return QProcess::execute(exe, QStringList{});
+        qputenv("CF_TEST_BUNDLE", "1");
+        QProcess cmd;
+        cmd.setWorkingDirectory(temp.path());
+        cmd.start(qEnvironmentVariable("COMSPEC"), {"/d", "/c", entry});
+        if (!cmd.waitForFinished(10000) || cmd.exitCode() != 0)
+            return 9;
+        // The batch exits immediately. Wait for the simulated OBS to finish its checks.
+        for (int i = 0; i < 150; ++i) {
+            QThread::msleep(100);
+            if (QFile::exists(root.filePath("passed")))
+                return 0;
+        }
+        return 10;
     }
-    QDir root(QString::fromUtf8(qgetenv("CF_TEST_BUNDLE")));
+    if (QDir::current() != QDir(app.applicationDirPath()))
+        return 11;
+    QDir root(QDir::cleanPath(app.applicationDirPath() + "/../../.."));
     const QString child = root.filePath("Chiaki/chiaki-ng-Win/chiaki.exe");
-    if (!QDir().mkpath(QFileInfo(child).absolutePath()) ||
-        !QFile::copy(app.applicationFilePath(), child))
-        return 4;
     QFile manifest(root.filePath("manifest.json"));
     auto writeManifest = [&](const QByteArray &digest) {
         if (!manifest.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -70,7 +84,7 @@ int main(int argc, char **argv)
         QFile result(resultPath);
         if (result.open(QIODevice::ReadOnly) && result.readAll() == expected &&
             qgetenv("SDL_XINPUT_ENABLED") == "1")
-            return 0;
+            return QFile(root.filePath("passed")).open(QIODevice::WriteOnly) ? 0 : 12;
     }
     return 5;
 }
