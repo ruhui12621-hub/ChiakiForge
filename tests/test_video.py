@@ -19,6 +19,24 @@ class VideoTests(unittest.TestCase):
     def request(self, method, **params):
         return video_mcp.dispatch(dict(jsonrpc="2.0", id=1, method=method, params=params))
 
+    def test_start_in_unicode_directory(self):
+        import start
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "游戏 目录" / "ChiakiForge"
+            plugin = root / "video-plugins/forge-frame/forge-frame.dll"
+            plugin.parent.mkdir(parents=True)
+            plugin.touch()
+            with patch.object(start, "root", root), patch.object(start, "running", return_value=False), \
+                 patch.object(start, "status", side_effect=[None, {"ok": True}]), \
+                 patch.object(start.subprocess, "Popen") as popen, patch.object(start.time, "sleep"):
+                popen.return_value.poll.return_value = None
+                self.assertTrue(start.main()["ok"])
+                args = popen.call_args.kwargs
+                path = args["env"]["OBS_PLUGINS_PATH"]
+                self.assertTrue(path.isascii())
+                self.assertEqual((args["cwd"] / path).resolve(), plugin.parent.parent.resolve())
+
     def test_read_only_tools(self):
         tools = self.request("tools/list")["result"]["tools"]
         self.assertEqual({t["name"] for t in tools}, {"ps5_frame", "ps5_video_status"})

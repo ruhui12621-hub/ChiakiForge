@@ -20,7 +20,8 @@ def main():
     if not plugin.is_file(): raise FileNotFoundError(plugin)
     args=[str(exe)]
     if '--background' in sys.argv: args.append('--minimize-to-tray')
-    env=dict(os.environ,OBS_PLUGINS_PATH=str(root/'video-plugins'))
+    # Resolve from exe.parent; avoid passing non-ASCII paths through narrow getenv.
+    env=dict(os.environ,OBS_PLUGINS_PATH='../../../video-plugins')
     proc=subprocess.Popen(args,cwd=exe.parent,env=env,close_fds=True)
     for _ in range(60):
         time.sleep(.25)

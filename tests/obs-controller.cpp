@@ -48,6 +48,8 @@ int main(int argc, char **argv)
     if (QDir::current() != QDir(app.applicationDirPath()))
         return 11;
     QDir root(QDir::cleanPath(app.applicationDirPath() + "/../../.."));
+    if (qgetenv("OBS_PLUGINS_PATH") != "../../../video-plugins")
+        return 12;
     const QString child = root.filePath("Chiaki/chiaki-ng-Win/chiaki.exe");
     QFile manifest(root.filePath("manifest.json"));
     auto writeManifest = [&](const QByteArray &digest) {

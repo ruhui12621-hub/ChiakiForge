@@ -136,7 +136,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(z.read("Start-ChiakiForge.bat").decode("ascii").splitlines(),
                              Path("Start-ChiakiForge.bat").read_text(encoding="ascii").splitlines())
             self.assertEqual(json.loads(z.read("ChiakiForge/manifest.json")), manifest)
-            self.assertIn(b"OBS_PLUGINS_PATH", z.read("Start-ChiakiForge.bat"))
+            self.assertIn(b"OBS_PLUGINS_PATH=../../../video-plugins", z.read("Start-ChiakiForge.bat"))
             for asset in (*r.API_FILES, r.PLUGIN):
                 self.assertEqual(r.hashlib.sha256(z.read("ChiakiForge/" + asset)).hexdigest(),
                                  manifest["background_api"][asset])
