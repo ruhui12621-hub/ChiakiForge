@@ -73,9 +73,11 @@ static bool ensure_surfaces(DWORD tw,DWORD th){
 }
 static void compute_target_size(DWORD sw,DWORD sh,DWORD *dw,DWORD *dh){
     *dw=sw; *dh=sh;
+    // Automatically GPU-downscale to 960px width (e.g. 960x540) for 60Hz low-latency AI/vision;
+    // set CHIAKIFORGE_VIDEO_MAX_WIDTH=0 to opt into native full resolution.
+    long maxw=960;
     const char *env=getenv("CHIAKIFORGE_VIDEO_MAX_WIDTH");
-    if(!env || !*env) return;
-    long maxw=strtol(env,NULL,10);
+    if(env && *env) maxw=strtol(env,NULL,10);
     if(maxw>=320 && maxw<(long)sw){
         DWORD nw=(DWORD)maxw;
         DWORD nh=(DWORD)(((uint64_t)sh*nw+sw/2)/sw);
