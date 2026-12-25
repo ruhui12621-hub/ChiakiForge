@@ -40,7 +40,9 @@ class Driver:
     def __exit__(self, *args):
         self.close()
 
-    def update(self, steer=0, throttle=0, brake=0, lease_ms=200):
+    _DRIVE_BUTTONS = frozenset(("up", "down", "left", "right", "cross", "circle", "square", "triangle", "l1", "r1"))
+
+    def update(self, steer=0, throttle=0, brake=0, lease_ms=200, button=None):
         if self.stream is None:
             raise RuntimeError("Use with Driver()")
         try:
@@ -49,7 +51,12 @@ class Driver:
                 ("brake", brake, 0, 255), ("lease_ms", lease_ms, 50, 500)):
                 if type(value) is not int or not low <= value <= high:
                     raise ValueError(f"{name} must be an integer in [{low}, {high}]")
-            request = f"drive {steer} {throttle} {brake} {lease_ms}\n".encode("ascii")
+            if button is not None:
+                if button not in self._DRIVE_BUTTONS:
+                    raise ValueError(f"invalid drive button: {button}")
+                request = f"drive {steer} {throttle} {brake} {lease_ms} {button}\n".encode("ascii")
+            else:
+                request = f"drive {steer} {throttle} {brake} {lease_ms}\n".encode("ascii")
             if self.stream.write(request) != len(request):
                 raise OSError("Incomplete drive request")
             reply = self.stream.read(64).strip()
