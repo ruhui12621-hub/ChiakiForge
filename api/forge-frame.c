@@ -27,7 +27,7 @@ OBS bool obs_source_showing(void*),obs_source_enabled(void*);
 OBS void obs_source_video_render(void*);
 OBS void *gs_texrender_create(int,int),*gs_stagesurface_create(uint32_t,uint32_t,int);
 OBS bool gs_texrender_begin(void*,uint32_t,uint32_t);
-OBS void gs_texrender_end(void*),gs_texrender_destroy(void*),gs_stagesurface_destroy(void*);
+OBS void gs_texrender_end(void*),gs_texrender_reset(void*),gs_texrender_destroy(void*),gs_stagesurface_destroy(void*);
 OBS void *gs_texrender_get_texture(void*);
 OBS void gs_clear(uint32_t,const void*,float,uint8_t);
 OBS void gs_ortho(float,float,float,float,float,float);
@@ -158,7 +158,10 @@ static void tick(void *arg,float dt){
             } else {
                 DWORD tw,th;
                 compute_target_size(sw,sh,&tw,&th);
-                if(ensure_surfaces(tw,th) && gs_texrender_begin(tex[idx_free],tw,th)){
+                if(ensure_surfaces(tw,th)){
+                    gs_texrender_reset(tex[idx_free]);
+                }
+                if(tex[idx_free] && gs_texrender_begin(tex[idx_free],tw,th)){
                     _Alignas(16) float zero[4]={0};
                     gs_clear(1,zero,0,0);
                     gs_ortho(0,(float)sw,0,(float)sh,-100,100);
