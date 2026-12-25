@@ -49,11 +49,31 @@ static HANDLE mapping,request;
 static Frame *mem;
 static void *tex,*stage;
 static int phase;
-static DWORD w,h;
+static DWORD w,h,cap_w,cap_h;
 static void clean(void){
     if(stage) gs_stagesurface_destroy(stage);
     if(tex) gs_texrender_destroy(tex);
-    stage=tex=NULL; phase=0;
+    stage=tex=NULL; cap_w=cap_h=0; phase=0;
+}
+static bool ensure_surfaces(DWORD tw,DWORD th){
+    if(tex && stage && cap_w==tw && cap_h==th) return true;
+    clean();
+    tex=gs_texrender_create(3,0); // GS_RGBA, GS_ZS_NONE
+    stage=gs_stagesurface_create(tw,th,3);
+    if(!tex || !stage){clean();return false;}
+    cap_w=tw; cap_h=th;
+    return true;
+}
+static void compute_target_size(DWORD sw,DWORD sh,DWORD *dw,DWORD *dh){
+    *dw=sw; *dh=sh;
+    const char *env=getenv("CHIAKIFORGE_VIDEO_MAX_WIDTH");
+    if(!env || !*env) return;
+    long maxw=strtol(env,NULL,10);
+    if(maxw>=320 && maxw<(long)sw){
+        DWORD nw=(DWORD)maxw;
+        DWORD nh=(DWORD)(((uint64_t)sh*nw+sw/2)/sw);
+        if(nh>=180 && nh<=MAXH){*dw=nw; *dh=nh;}
+    }
 }
 static bool select_source(void *arg,void *s){
     const char *id=obs_source_get_unversioned_id(s);
@@ -84,15 +104,14 @@ static void tick(void *arg,float dt){
         void *s=NULL;
         obs_enum_sources(select_source,&s);
         if(!s){finish(1);return;}
-        w=obs_source_get_width(s); h=obs_source_get_height(s);
-        if(!w||!h||w>MAXW||h>MAXH){obs_source_release(s);finish(2);return;}
+        DWORD sw=obs_source_get_width(s), sh=obs_source_get_height(s);
+        if(!sw||!sh||sw>MAXW||sh>MAXH){obs_source_release(s);finish(2);return;}
+        compute_target_size(sw,sh,&w,&h);
         obs_enter_graphics();
-        tex=gs_texrender_create(3,0); // GS_RGBA, GS_ZS_NONE
-        stage=gs_stagesurface_create(w,h,3);
-        if(tex && stage && gs_texrender_begin(tex,w,h)){
+        if(ensure_surfaces(w,h) && gs_texrender_begin(tex,w,h)){
             _Alignas(16) float zero[4]={0};
             gs_clear(1,zero,0,0);
-            gs_ortho(0,(float)w,0,(float)h,-100,100);
+            gs_ortho(0,(float)sw,0,(float)sh,-100,100);
             gs_blend_state_push();gs_blend_function(1,0);
             obs_source_video_render(s);
             gs_blend_state_pop();
@@ -116,7 +135,8 @@ static void tick(void *arg,float dt){
             }
             gs_stagesurface_unmap(stage);
         }
-        clean();obs_leave_graphics();finish(err);
+        phase=0;
+        obs_leave_graphics();finish(err);
     }
 }
 EXPORT_CF void obs_module_set_pointer(void *m){(void)m;}

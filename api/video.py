@@ -1,6 +1,6 @@
 """ChiakiForge Video v1. Windows x64, Python 3.9+, no pip dependencies."""
 from pathlib import Path
-import argparse, ctypes as ct, json, os, struct, sys, tempfile, time, zlib
+import argparse, atexit, ctypes as ct, json, os, struct, sys, tempfile, time, zlib
 
 ROOT = 'Local\\ChiakiForge.Video.1.'
 HEADER = struct.Struct('<6IQ')
@@ -20,23 +20,45 @@ ticks = api('GetTickCount64',ct.c_uint64)
 errors = {1:'No active UGREEN 95348 input in OBS',2:'Source size not ready or above 3840x2160',
           3:'OBS render failed',4:'GPU readback failed'}
 
-def capture(timeout=3.0, pixels=True):
-    """Request a new render. Return (metadata, raw RGBA bytes). Never use an old file."""
-    if not 0 < timeout <= 60: raise ValueError('Timeout must be in (0,60]')
+_STATE = {'m': None, 'event': None, 'view': None}
+
+def close_session():
+    """Release cached shared-memory view and event handles."""
+    if _STATE['view']: unmap(_STATE['view'])
+    if _STATE['event']: close(_STATE['event'])
+    if _STATE['m']: close(_STATE['m'])
+    _STATE['m'] = _STATE['event'] = _STATE['view'] = None
+
+atexit.register(close_session)
+
+def _ensure_session():
+    if _STATE['view'] and _STATE['event'] and _STATE['m']:
+        return _STATE['view'], _STATE['event']
+    close_session()
     m = open_map(4,0,ROOT+'Frame')
     if not m: raise RuntimeError('Video API offline. Start this bundle via start.py and wait for OBS.')
-    event = view = None
+    event = open_event(2,0,ROOT+'Request')
+    view = map_view(m,4,0,0,32+3840*2160*4)
+    if not view or not event:
+        if view: unmap(view)
+        if event: close(event)
+        close(m)
+        raise ct.WinError(ct.get_last_error())
+    _STATE['m'], _STATE['event'], _STATE['view'] = m, event, view
+    return view, event
+
+def capture(timeout=3.0, pixels=True):
+    """Request a new render using persistent shared-memory mapping. Return (metadata, raw RGBA bytes)."""
+    if not 0 < timeout <= 60: raise ValueError('Timeout must be in (0,60]')
+    view, event = _ensure_session()
     try:
-        event = open_event(2,0,ROOT+'Request')
-        view = map_view(m,4,0,0,32+3840*2160*4)
-        if not view or not event: raise ct.WinError(ct.get_last_error())
         old = D.from_address(view).value
         if not signal(event): raise ct.WinError(ct.get_last_error())
         end = time.monotonic()+timeout
         while time.monotonic()<end:
             seq,status,w,h,pid,version,stamp = HEADER.unpack(ct.string_at(view,32))
             if seq==old or seq&1 or not seq or (old&1 and seq==((old+1)&0xffffffff)):
-                time.sleep(.003)
+                time.sleep(.002)
                 continue
             if status: raise RuntimeError(errors.get(status,'Unknown source failure'))
             if version!=1 or not (0<w<=3840 and 0<h<=2160): raise RuntimeError('Invalid frame header')
@@ -46,10 +68,9 @@ def capture(timeout=3.0, pixels=True):
             return dict(ok=True,api=version,source='OBS DirectShow',obs_pid=pid,frame=seq//2,
                         width=w,height=h,age_ms=ticks()-stamp),data
         raise TimeoutError('No fresh OBS render before timeout')
-    finally:
-        if view: unmap(view)
-        if event: close(event)
-        close(m)
+    except Exception:
+        close_session()
+        raise
 
 def png(meta,rgba,step=1,crop=None):
     """Crop in full-resolution coordinates before downsampling."""
