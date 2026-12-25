@@ -47,6 +47,38 @@ def _ensure_session():
     _STATE['m'], _STATE['event'], _STATE['view'] = m, event, view
     return view, event
 
+def capture_into(buf, timeout=3.0):
+    """Zero-allocation capture into a caller-provided writable buffer (bytearray/numpy).
+
+    Returns (metadata, nbytes). Falls back cleanly if buf is smaller than frame size.
+    """
+    if not 0 < timeout <= 60: raise ValueError('Timeout must be in (0,60]')
+    view, event = _ensure_session()
+    try:
+        old = D.from_address(view).value
+        if not signal(event): raise ct.WinError(ct.get_last_error())
+        end = time.monotonic()+timeout
+        while time.monotonic()<end:
+            seq,status,w,h,pid,version,stamp = HEADER.unpack(ct.string_at(view,32))
+            if seq==old or seq&1 or not seq or (old&1 and seq==((old+1)&0xffffffff)):
+                time.sleep(.001)
+                continue
+            if status: raise RuntimeError(errors.get(status,'Unknown source failure'))
+            if version!=1 or not (0<w<=3840 and 0<h<=2160): raise RuntimeError('Invalid frame header')
+            nbytes = w*h*4
+            if len(buf) < nbytes:
+                raise ValueError(f'Buffer too small: {len(buf)} < {nbytes}')
+            dst = (ct.c_ubyte * nbytes).from_buffer(buf)
+            ct.memmove(dst, view+32, nbytes)
+            if D.from_address(view).value != seq:
+                continue
+            return dict(ok=True,api=version,source='OBS DirectShow',obs_pid=pid,frame=seq//2,
+                        width=w,height=h,age_ms=ticks()-stamp), nbytes
+        raise TimeoutError('No fresh OBS render before timeout')
+    except Exception:
+        close_session()
+        raise
+
 def capture(timeout=3.0, pixels=True):
     """Request a new render using persistent shared-memory mapping. Return (metadata, raw RGBA bytes)."""
     if not 0 < timeout <= 60: raise ValueError('Timeout must be in (0,60]')
@@ -58,7 +90,7 @@ def capture(timeout=3.0, pixels=True):
         while time.monotonic()<end:
             seq,status,w,h,pid,version,stamp = HEADER.unpack(ct.string_at(view,32))
             if seq==old or seq&1 or not seq or (old&1 and seq==((old+1)&0xffffffff)):
-                time.sleep(.002)
+                time.sleep(.001)
                 continue
             if status: raise RuntimeError(errors.get(status,'Unknown source failure'))
             if version!=1 or not (0<w<=3840 and 0<h<=2160): raise RuntimeError('Invalid frame header')
